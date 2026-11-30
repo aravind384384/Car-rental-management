@@ -79,7 +79,12 @@ def zip_self(values):
 
 @app.context_processor
 def inject_globals():
-    return {'now_year': date.today().year}
+    ctx = {'now_year': date.today().year}
+    if session.get('role') == 'admin' and request.endpoint and request.endpoint != 'static':
+        cur = get_cursor()
+        cur.execute("SELECT COUNT(*) AS n FROM bookings WHERE status = 'Pending'")
+        ctx['pending_count'] = cur.fetchone()['n']
+    return ctx
 
 
 @app.errorhandler(404)
@@ -497,16 +502,45 @@ def change_password():
 @admin_required
 def admin_dashboard():
     cur = get_cursor()
-    cur.execute("SELECT COUNT(*) total_users FROM users where role='user'")
-    users = cur.fetchone()
-    cur.execute("SELECT COUNT(*) total_cars FROM cars")
-    cars = cur.fetchone()
-    cur.execute("SELECT COUNT(*) total_bookings FROM bookings")
-    bookings = cur.fetchone()
-    return render_template(
-        'admin/admin_dashboard.html',
-        users=users, cars=cars, bookings=bookings
-    )
+    cur.execute("""
+        SELECT
+          (SELECT COUNT(*) FROM users WHERE role = 'user') AS users,
+          (SELECT COUNT(*) FROM users WHERE role = 'user' AND is_blocked) AS blocked,
+          (SELECT COALESCE(SUM(car_count), 0) FROM cars WHERE available = 1) AS units,
+          (SELECT COUNT(*) FROM bookings WHERE status = 'Pending') AS pending,
+          (SELECT COUNT(*) FROM bookings WHERE status IN ('Pending', 'Confirmed')
+             AND pickup_date <= CURDATE() AND drop_date > CURDATE()) AS out_today,
+          (SELECT COALESCE(SUM(total_price), 0) FROM bookings WHERE status = 'Confirmed') AS revenue,
+          (SELECT COALESCE(SUM(total_price), 0) FROM bookings WHERE status = 'Confirmed'
+             AND pickup_date >= DATE_FORMAT(CURDATE(), '%Y-%m-01')
+             AND pickup_date < DATE_FORMAT(CURDATE(), '%Y-%m-01') + INTERVAL 1 MONTH) AS revenue_month
+    """)
+    stats = {k: int(v or 0) for k, v in cur.fetchone().items()}
+    stats['utilization'] = round(stats['out_today'] * 100 / stats['units']) if stats['units'] else 0
+
+    cur.execute("""
+        SELECT b.id, u.name AS user_name, c.brand, c.model, b.pickup_date, b.drop_date,
+               b.total_price, b.status
+        FROM bookings b JOIN users u ON b.user_id = u.id JOIN cars c ON b.car_id = c.id
+        ORDER BY b.id DESC LIMIT 6
+    """)
+    recent = cur.fetchall()
+
+    cur.execute("""
+        SELECT c.brand, c.model, COUNT(*) AS trips, SUM(b.total_price) AS revenue
+        FROM bookings b JOIN cars c ON b.car_id = c.id
+        WHERE b.status = 'Confirmed'
+        GROUP BY c.id ORDER BY revenue DESC LIMIT 5
+    """)
+    top_cars = [{**r, 'revenue': int(r['revenue'])} for r in cur.fetchall()]
+
+    cur.execute("SELECT status, COUNT(*) AS n FROM bookings GROUP BY status")
+    status_counts = {r['status']: r['n'] for r in cur.fetchall()}
+
+    return render_template('admin/admin_dashboard.html', stats=stats, recent=recent,
+                           top_cars=top_cars, status_counts=status_counts, today=date.today())
+
+
 CAR_TYPES = ['Hatchback', 'Sedan', 'SUV', 'MPV']
 FUEL_TYPES = ['Petrol', 'Diesel', 'CNG', 'Hybrid', 'Electric']
 
