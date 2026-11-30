@@ -1,4 +1,5 @@
 import os
+from functools import wraps
 from flask import Flask, render_template, request, redirect, url_for, session, flash
 from werkzeug.utils import secure_filename
 from datetime import datetime
@@ -16,12 +17,54 @@ init_db(app)
 def allowed_file(filename):
     return '.' in filename and \
            filename.rsplit('.', 1)[1].lower() in ALLOWED_EXTENSIONS
-def admin_required():
-    return session.get('role') == 'admin'
-def login_required():
-    return 'user_id' in session
+def login_required(view):
+    """Redirect anonymous users to the login page (remembering where they were going)."""
+    @wraps(view)
+    def wrapped(*args, **kwargs):
+        if 'user_id' not in session:
+            if request.is_json:
+                return {"success": False, "message": "Unauthorized"}, 401
+            flash("Please log in to continue", "info")
+            next_url = request.full_path if request.query_string else request.path
+            return redirect(url_for('login', next=next_url))
+        return view(*args, **kwargs)
+    return wrapped
+
+
+def admin_required(view):
+    @wraps(view)
+    def wrapped(*args, **kwargs):
+        if session.get('role') != 'admin':
+            flash("Admin access required", "error")
+            return redirect(url_for('login'))
+        return view(*args, **kwargs)
+    return wrapped
+
+
+def is_safe_next(target):
+    """Only allow redirects to local paths (prevents open redirects)."""
+    return bool(target) and target.startswith('/') and not target.startswith('//')
+
+
+@app.before_request
+def enforce_active_account():
+    """Log out users who were blocked by an admin while signed in."""
+    user_id = session.get('user_id')
+    if not user_id or request.endpoint in ('static', 'logout'):
+        return
+    cur = get_cursor()
+    cur.execute("SELECT is_blocked FROM users WHERE id=%s", (user_id,))
+    row = cur.fetchone()
+    if not row or row['is_blocked']:
+        session.clear()
+        flash("Your account has been blocked by the administrator", "error")
+        return redirect(url_for('login'))
 @app.route('/')
 def index():
+    if session.get('role') == 'admin':
+        return redirect(url_for('admin_dashboard'))
+    if 'user_id' in session:
+        return redirect(url_for('dashboard'))
     return render_template('index.html')
 @app.route('/register',methods=['GET','POST'])
 def register():
@@ -91,12 +134,15 @@ def login():
         session['role'] = user['role']
         if user['role'] == 'admin':
             return redirect(url_for('admin_dashboard'))
-        else:
-            return redirect(url_for('dashboard'))
+        next_url = request.args.get('next')
+        if is_safe_next(next_url):
+            return redirect(next_url)
+        return redirect(url_for('dashboard'))
     return render_template('login.html')
 @app.route('/logout')
 def logout():
     session.clear()
+    flash("You have been logged out", "success")
     return redirect(url_for('login'))
 @app.route('/dashboard')
 def dashboard():
@@ -123,9 +169,8 @@ def dashboard():
     cars = cursor.fetchall()
     return render_template('cars.html', cars=cars)
 @app.route('/car/<int:car_id>', methods=['GET', 'POST'])
+@login_required
 def car_details(car_id):
-    if not login_required():
-        return redirect(url_for('login'))
 
     cur = get_cursor()
     cur.execute("SELECT * FROM cars WHERE id=%s", (car_id,))
@@ -185,9 +230,8 @@ def car_details(car_id):
     return render_template('car_details.html', car=car)
 
 @app.route('/payment/<int:booking_id>')
+@login_required
 def payment_page(booking_id):
-    if not login_required():
-        return redirect(url_for('login'))
     cur = get_cursor()
     cur.execute("""
         SELECT b.*, c.brand, c.model, u.name, u.email
@@ -202,9 +246,8 @@ def payment_page(booking_id):
         return redirect(url_for('dashboard'))
     return render_template('payment.html', booking=booking)
 @app.route('/confirm_payment/<int:booking_id>', methods=['POST'])
+@login_required
 def confirm_payment(booking_id):
-    if not login_required():
-        return redirect(url_for('login'))
 
     cur = get_cursor()
 
@@ -235,9 +278,8 @@ def confirm_payment(booking_id):
     return redirect(url_for('my_bookings'))
 
 @app.route('/my_bookings')
+@login_required
 def my_bookings():
-    if not login_required():
-        return redirect(url_for('login'))
     cur = get_cursor()
     cur.execute("""
         SELECT b.*, c.model
@@ -251,9 +293,8 @@ def my_bookings():
             b['status'] = b['status'].strip().capitalize()
     return render_template('my_bookings.html', bookings=bookings)
 @app.route('/cancel_booking/<int:booking_id>', methods=['POST'])
+@login_required
 def cancel_booking(booking_id):
-    if not login_required():
-        return redirect(url_for('login'))
 
     cur = get_cursor()
 
@@ -292,9 +333,8 @@ def cancel_booking(booking_id):
     return redirect(url_for('my_bookings'))
 
 @app.route('/profile')
+@login_required
 def profile():
-    if not login_required():
-        return redirect(url_for('login'))
     cur = get_cursor()
     cur.execute(
         "SELECT name, email FROM users WHERE id=%s",
@@ -303,9 +343,8 @@ def profile():
     user = cur.fetchone()
     return render_template('profile.html', user=user)
 @app.route('/update_username', methods=['POST'])
+@login_required
 def update_username():
-    if not login_required():
-        return {"success": False, "message": "Unauthorized"}, 401
     new_username = request.json.get('username')
     if not new_username or len(new_username) < 3:
         return {"success": False, "message": "Username must be at least 3 characters"}
@@ -317,9 +356,8 @@ def update_username():
     get_db().commit()
     return {"success": True, "username": new_username}
 @app.route('/change_password', methods=['POST'])
+@login_required
 def change_password():
-    if not login_required():
-        return {"success": False, "message": "Unauthorized"}, 401
     data = request.json
     current = data.get('current')
     new = data.get('new')
@@ -343,9 +381,8 @@ def change_password():
     get_db().commit()
     return {"success": True}
 @app.route('/admin')
+@admin_required
 def admin_dashboard():
-    if not admin_required():
-        return redirect(url_for('login'))
     cur = get_cursor()
     cur.execute("SELECT COUNT(*) total_users FROM users where role='user'")
     users = cur.fetchone()
@@ -358,25 +395,22 @@ def admin_dashboard():
         users=users, cars=cars, bookings=bookings
     )
 @app.route('/admin/manage_cars')
+@admin_required
 def manage_cars():
-    if not admin_required():
-        return redirect(url_for('login'))
     cur = get_cursor()
     cur.execute("SELECT * FROM cars")
     cars = cur.fetchall()
     return render_template('admin/manage_cars.html', cars=cars)
 @app.route('/admin/manage_users')
+@admin_required
 def manage_users():
-    if session.get('role') != 'admin':
-        return redirect(url_for('login'))
     cursor = get_cursor()
     cursor.execute("SELECT id, name, email, is_blocked FROM users where role='user'")
     users = cursor.fetchall()
     return render_template('admin/manage_users.html', users=users)
 @app.route('/admin/toggle_user/<int:user_id>', methods=['POST'])
+@admin_required
 def toggle_user(user_id):
-    if session.get('role') != 'admin':
-        return redirect(url_for('login'))
     cursor = get_cursor()
     cursor.execute(
         "UPDATE users SET is_blocked = NOT is_blocked WHERE id = %s",
@@ -385,9 +419,8 @@ def toggle_user(user_id):
     get_db().commit()
     return redirect(url_for('manage_users'))
 @app.route('/admin/add_car', methods=['POST'])
+@admin_required
 def add_car():
-    if not admin_required():
-        return redirect(url_for('login'))
 
     file = request.files.get('image')
 
@@ -433,9 +466,8 @@ def add_car():
     return redirect(url_for('manage_cars'))
 
 @app.route('/admin/edit_car/<int:car_id>', methods=['GET', 'POST'])
+@admin_required
 def edit_car(car_id):
-    if not admin_required():
-        return redirect(url_for('login'))
 
     cur = get_cursor()
     cur.execute("SELECT * FROM cars WHERE id=%s", (car_id,))
@@ -473,9 +505,8 @@ def edit_car(car_id):
     return render_template('admin/edit_car.html', car=car)
 
 @app.route('/admin/delete_car/<int:car_id>', methods=['POST', 'GET'])
+@admin_required
 def delete_car(car_id):
-    if not admin_required():
-        return redirect(url_for('login'))
     cur = get_cursor()
     cur.execute("SELECT id FROM cars WHERE id=%s", (car_id,))
     car = cur.fetchone()
@@ -487,9 +518,8 @@ def delete_car(car_id):
     flash("Car deleted successfully")
     return redirect(url_for('manage_cars'))
 @app.route('/admin/manage_bookings')
+@admin_required
 def manage_bookings():
-    if session.get('role') != 'admin':
-        return redirect(url_for('login'))
     cur = get_cursor()
     cur.execute("""
     SELECT 
@@ -512,9 +542,8 @@ def manage_bookings():
     bookings = cur.fetchall()
     return render_template('admin/manage_bookings.html', bookings=bookings)
 @app.route('/admin/update_booking/<int:booking_id>/<status>', methods=['POST'])
+@admin_required
 def update_booking(booking_id, status):
-    if session.get('role') != 'admin':
-        return redirect(url_for('login'))
 
     if status not in ['Confirmed', 'Rejected']:
         return redirect(url_for('manage_bookings'))
