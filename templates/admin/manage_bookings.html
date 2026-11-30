@@ -49,20 +49,24 @@
           <td class="px-5 py-3">{{ status_badge(b.status) }}</td>
           <td class="px-5 py-3">
             <div class="flex justify-end gap-2">
-              {% if b.status in ('Pending', 'Rejected') %}
+              {% set completed = b.drop_date <= today %}
+              {% set started = b.pickup_date < today %}
+              {% if b.status in ('Pending', 'Rejected') and not started %}
               <form method="post" action="{{ url_for('update_booking', booking_id=b.id, status='Confirmed') }}">
                 {{ csrf_field() }}
                 <button class="btn-success btn-sm">{{ 'Approve' if b.status == 'Pending' else 'Re-approve' }}</button>
               </form>
               {% endif %}
-              {% if b.status in ('Pending', 'Confirmed') %}
+              {% if b.status == 'Pending' or (b.status == 'Confirmed' and not completed) %}
               <form method="post" action="{{ url_for('update_booking', booking_id=b.id, status='Rejected') }}"
                     onsubmit="return confirm('Reject booking #{{ b.id }}? The car will be released for these dates.')">
                 {{ csrf_field() }}
                 <button class="btn-secondary btn-sm text-rose-600">Reject</button>
               </form>
               {% endif %}
-              {% if b.status == 'Cancelled' %}<span class="text-xs text-slate-400">Cancelled by customer</span>{% endif %}
+              {% if b.status == 'Cancelled' %}<span class="text-xs text-slate-400">Cancelled</span>
+              {% elif b.status == 'Confirmed' and completed %}<span class="text-xs text-slate-400">Trip completed</span>
+              {% elif b.status == 'Rejected' and started %}<span class="text-xs text-slate-400">—</span>{% endif %}
             </div>
           </td>
         </tr>

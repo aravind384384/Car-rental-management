@@ -10,7 +10,8 @@ from datetime import date, timedelta
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from bookings import ADMIN_TRANSITIONS, MAX_RENTAL_DAYS, validate_range  # noqa: E402
+from bookings import (ADMIN_TRANSITIONS, MAX_RENTAL_DAYS,  # noqa: E402
+                      admin_transition_error, validate_range)
 from otp import OTP_LENGTH, check_otp, genotp, hash_otp  # noqa: E402
 from security import (LoginThrottle, hash_password, is_hashed,  # noqa: E402
                       password_problem, verify_password)
@@ -58,6 +59,33 @@ class TransitionTests(unittest.TestCase):
         self.assertIn(('Pending', 'Confirmed'), ADMIN_TRANSITIONS)
         self.assertIn(('Confirmed', 'Rejected'), ADMIN_TRANSITIONS)
         self.assertNotIn(('Confirmed', 'Pending'), ADMIN_TRANSITIONS)
+
+
+class AdminTransitionErrorTests(unittest.TestCase):
+    def booking(self, status, pickup, drop):
+        return {'status': status, 'pickup_date': TODAY + timedelta(days=pickup),
+                'drop_date': TODAY + timedelta(days=drop)}
+
+    def err(self, b, new):
+        return admin_transition_error(b, new, today=TODAY)
+
+    def test_future_booking_moves_freely(self):
+        self.assertIsNone(self.err(self.booking('Pending', 2, 4), 'Confirmed'))
+        self.assertIsNone(self.err(self.booking('Confirmed', 2, 4), 'Rejected'))
+        self.assertIsNone(self.err(self.booking('Rejected', 2, 4), 'Confirmed'))
+
+    def test_completed_trip_cannot_be_rejected(self):
+        self.assertIn("completed", self.err(self.booking('Confirmed', -5, -1), 'Rejected'))
+        self.assertIn("completed", self.err(self.booking('Confirmed', -5, 0), 'Rejected'))
+
+    def test_ongoing_trip_can_still_be_rejected(self):
+        self.assertIsNone(self.err(self.booking('Confirmed', -1, 2), 'Rejected'))
+
+    def test_cannot_confirm_after_pickup_date(self):
+        self.assertIn("pickup date", self.err(self.booking('Rejected', -1, 2), 'Confirmed'))
+
+    def test_invalid_transition(self):
+        self.assertIn("Can't", self.err(self.booking('Cancelled', 2, 4), 'Confirmed'))
 
 
 class PasswordTests(unittest.TestCase):

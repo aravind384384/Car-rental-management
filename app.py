@@ -7,7 +7,8 @@ import time
 from otp import genotp, hash_otp, check_otp, OTP_TTL_SECONDS, OTP_MAX_ATTEMPTS
 from cmail import send_mail
 import config
-from bookings import validate_range, free_units, lock_car, ADMIN_TRANSITIONS
+from bookings import (validate_range, free_units, lock_car, admin_transition_error,
+                      expire_stale_pending)
 from security import hash_password, verify_password, is_hashed, password_problem, LoginThrottle
 from db import get_db, get_cursor, init_app as init_db
 import csrf
@@ -54,6 +55,20 @@ def admin_required(view):
 def is_safe_next(target):
     """Only allow redirects to local paths (prevents open redirects)."""
     return bool(target) and target.startswith('/') and not target.startswith('//')
+
+
+_last_expiry_run = {'day': None}
+
+
+@app.before_request
+def expire_unpaid_bookings():
+    """Once per day (per process), cancel unpaid bookings whose pickup date has passed."""
+    if request.endpoint in (None, 'static') or _last_expiry_run['day'] == date.today():
+        return
+    cur = get_cursor()
+    expire_stale_pending(cur)
+    get_db().commit()
+    _last_expiry_run['day'] = date.today()
 
 
 @app.before_request
@@ -400,13 +415,17 @@ def payment_page(booking_id):
 def confirm_payment(booking_id):
     cur = get_cursor()
     cur.execute("""
-        SELECT id, total_price FROM bookings
+        SELECT id, total_price, pickup_date FROM bookings
         WHERE id=%s AND user_id=%s AND status='Pending'
         FOR UPDATE
     """, (booking_id, session['user_id']))
     booking = cur.fetchone()
     if not booking:
         flash("Invalid or already completed booking", "error")
+        return redirect(url_for('my_bookings'))
+    if booking['pickup_date'] < date.today():
+        get_db().rollback()
+        flash("This booking's pickup date has passed. Please make a new booking.", "error")
         return redirect(url_for('my_bookings'))
 
     cur.execute("""
@@ -773,7 +792,7 @@ def manage_bookings():
     cur.execute("SELECT status, COUNT(*) AS n FROM bookings GROUP BY status")
     counts = {r['status']: r['n'] for r in cur.fetchall()}
     return render_template('admin/manage_bookings.html', bookings=bookings, status=status,
-                           statuses=BOOKING_STATUSES, counts=counts)
+                           statuses=BOOKING_STATUSES, counts=counts, today=date.today())
 
 
 @app.route('/admin/update_booking/<int:booking_id>/<status>', methods=['POST'])
@@ -786,9 +805,11 @@ def update_booking(booking_id, status):
         flash("Booking not found", "error")
         return redirect(url_for('manage_bookings'))
 
-    if (booking['status'], status) not in ADMIN_TRANSITIONS:
-        flash(f"Can't change a {booking['status']} booking to {status}", "error")
-        return redirect(url_for('manage_bookings'))
+    error = admin_transition_error(booking, status)
+    if error:
+        get_db().rollback()
+        flash(error, "error")
+        return redirect(request.referrer or url_for('manage_bookings'))
 
     # Re-activating a rejected booking must not overbook the car.
     if booking['status'] == 'Rejected' and status == 'Confirmed':

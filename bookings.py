@@ -69,3 +69,28 @@ def lock_car(cur, car_id):
     """Fetch a car row with a write lock so concurrent bookings serialise on it."""
     cur.execute("SELECT * FROM cars WHERE id=%s FOR UPDATE", (car_id,))
     return cur.fetchone()
+
+
+def admin_transition_error(booking, new_status, today=None):
+    """Return why an admin can't move `booking` to `new_status`, or None if allowed."""
+    today = today or date.today()
+    old = booking['status']
+    if (old, new_status) not in ADMIN_TRANSITIONS:
+        return f"Can't change a {old} booking to {new_status}"
+    if old == 'Confirmed' and new_status == 'Rejected' and booking['drop_date'] <= today:
+        return "This trip has already been completed and can't be rejected"
+    if new_status == 'Confirmed' and booking['pickup_date'] < today:
+        return "The pickup date has passed, so this booking can't be confirmed"
+    return None
+
+
+EXPIRE_STALE_SQL = """
+    UPDATE bookings SET status = 'Cancelled'
+    WHERE status = 'Pending' AND pickup_date < CURDATE()
+"""
+
+
+def expire_stale_pending(cur):
+    """Auto-cancel unpaid bookings whose pickup day has passed so they stop holding cars."""
+    cur.execute(EXPIRE_STALE_SQL)
+    return cur.rowcount
