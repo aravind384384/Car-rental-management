@@ -1,53 +1,18 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <title>Edit Car</title>
-    <script src="https://cdn.tailwindcss.com"></script>
-</head>
-<body class="min-h-screen bg-gray-100 flex items-center justify-center">
-<div class="bg-white w-full max-w-lg rounded-xl shadow-lg p-6">
-    <h2 class="text-2xl font-bold mb-6">Edit Car</h2>
-    <form method="POST" class="space-y-4">
-        <div>
-            <label class="font-semibold">Brand</label>
-            <input name="brand" value="{{ car.brand }}"
-                   class="w-full px-4 py-2 border rounded-lg" required>
-        </div>
-        <div>
-            <label class="font-semibold">Model</label>
-            <input name="model" value="{{ car.model }}"
-                   class="w-full px-4 py-2 border rounded-lg" required>
-        </div>
-        <div>
-            <label class="font-semibold">Price per day</label>
-            <input name="price" type="number" value="{{ car.price_per_day }}"
-                   class="w-full px-4 py-2 border rounded-lg" required>
-        </div>
-        <div>
-            <label class="font-semibold">Car Count</label>
-            <input name="car_count" type="number" value="{{ car.car_count }}"
-                   class="w-full px-4 py-2 border rounded-lg" required>
-        </div>
-        <div>
-            <label class="font-semibold">Status</label>
-            <select name="available"
-                    class="w-full px-4 py-2 border rounded-lg">
-                <option value="1" {% if car.available == 1 %}selected{% endif %}>Available</option>
-                <option value="0" {% if car.available == 0 %}selected{% endif %}>Unavailable</option>
-            </select>
-        </div>
-        <div class="flex justify-between pt-4">
-            <a href="{{ url_for('manage_cars') }}"
-               class="px-4 py-2 bg-gray-300 rounded-lg">
-                Cancel
-            </a>
-            <button type="submit"
-                    class="px-6 py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700">
-                Save Changes
-            </button>
-        </div>
-    </form>
-</div>
-</body>
-</html>
+{% extends 'admin/_base.html' %}
+{% from 'admin/_car_form.html' import car_fields %}
+{% block title %}Edit {{ car.brand }} {{ car.model }}{% endblock %}
+{% block heading %}Edit {{ car.brand }} {{ car.model }}{% endblock %}
+{% block subheading %}Car #{{ car.id }}{% endblock %}
+{% block actions %}
+<a href="{{ url_for('manage_cars') }}" class="btn-secondary">{{ icon('arrow-left', 'w-4 h-4') }} Back to fleet</a>
+{% endblock %}
+
+{% block admin_content %}
+<form method="POST" enctype="multipart/form-data" class="card max-w-3xl p-6">
+  {{ car_fields(car, car_types, fuel_types, false) }}
+  <div class="mt-8 flex justify-end gap-3 border-t border-slate-100 pt-6">
+    <a href="{{ url_for('manage_cars') }}" class="btn-secondary">Cancel</a>
+    <button type="submit" class="btn-primary">Save changes</button>
+  </div>
+</form>
+{% endblock %}

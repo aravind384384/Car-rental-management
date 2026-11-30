@@ -1,0 +1,64 @@
+{# Shared add/edit car fields. `car` may be empty for the add form. #}
+{% macro car_fields(car, car_types, fuel_types, image_required) %}
+<div class="grid gap-4 sm:grid-cols-2">
+  <div>
+    <label class="label" for="brand">Brand</label>
+    <input id="brand" name="brand" value="{{ car.brand or '' }}" maxlength="50" required class="input" placeholder="e.g. Hyundai">
+  </div>
+  <div>
+    <label class="label" for="model">Model</label>
+    <input id="model" name="model" value="{{ car.model or '' }}" maxlength="50" required class="input" placeholder="e.g. Creta">
+  </div>
+  <div>
+    <label class="label" for="type">Type</label>
+    <select id="type" name="type" class="input" required>
+      {% for t in car_types %}<option {{ 'selected' if car.car_type == t }}>{{ t }}</option>{% endfor %}
+    </select>
+  </div>
+  <div>
+    <label class="label" for="fuel">Fuel</label>
+    <select id="fuel" name="fuel" class="input" required>
+      {% for f in fuel_types %}<option {{ 'selected' if car.fuel_type == f }}>{{ f }}</option>{% endfor %}
+    </select>
+  </div>
+  <div>
+    <label class="label" for="seats">Seats</label>
+    <input id="seats" type="number" name="seats" min="2" max="12" value="{{ car.seats or 5 }}" required class="input">
+  </div>
+  <div>
+    <label class="label" for="price">Price per day (₹)</label>
+    <input id="price" type="number" name="price" min="100" max="100000" step="50" value="{{ car.price_per_day or '' }}" required class="input" placeholder="2500">
+  </div>
+  <div>
+    <label class="label" for="car_count">Units in fleet</label>
+    <input id="car_count" type="number" name="car_count" min="0" max="500" value="{{ car.car_count if car.car_count is defined and car.car_count is not none else 1 }}" required class="input">
+    <p class="mt-1 text-xs text-slate-500">How many of this car you own. Availability is worked out from bookings.</p>
+  </div>
+  <div>
+    <label class="label" for="available">Listing</label>
+    <select id="available" name="available" class="input">
+      <option value="1" {{ 'selected' if car.available is not defined or car.available == 1 }}>Visible to customers</option>
+      <option value="0" {{ 'selected' if car.available == 0 }}>Hidden</option>
+    </select>
+    <p class="mt-1 text-xs text-slate-500">Cars with 0 units are always hidden.</p>
+  </div>
+  <div class="sm:col-span-2">
+    <label class="label" for="image">Photo {% if not image_required %}<span class="font-normal text-slate-400">(leave empty to keep current)</span>{% endif %}</label>
+    <div class="flex items-center gap-4">
+      <img id="image-preview" src="{{ url_for('static', filename=car.image) if car.image else '' }}" alt=""
+           class="{{ '' if car.image else 'hidden' }} h-20 w-32 rounded-lg object-cover ring-1 ring-slate-200">
+      <input id="image" type="file" name="image" accept=".png,.jpg,.jpeg,.webp" {{ 'required' if image_required }}
+             class="block w-full text-sm text-slate-600 file:mr-4 file:rounded-lg file:border-0 file:bg-brand-50 file:px-4 file:py-2 file:text-sm file:font-semibold file:text-brand-700 hover:file:bg-brand-100">
+    </div>
+    <p class="mt-1 text-xs text-slate-500">PNG, JPG or WEBP up to 5 MB. Landscape photos look best.</p>
+  </div>
+</div>
+<script>
+  document.getElementById('image').addEventListener('change', e => {
+    const file = e.target.files[0], img = document.getElementById('image-preview');
+    if (!file) return;
+    img.src = URL.createObjectURL(file);
+    img.classList.remove('hidden');
+  });
+</script>
+{% endmacro %}
