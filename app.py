@@ -2,11 +2,12 @@ import os
 from functools import wraps
 from flask import Flask, render_template, request, redirect, url_for, session, flash
 from werkzeug.utils import secure_filename
-from datetime import datetime
+from datetime import date, datetime, timedelta
 import time
 from otp import genotp, hash_otp, check_otp, OTP_TTL_SECONDS, OTP_MAX_ATTEMPTS
 from cmail import send_mail
 import config
+from bookings import validate_range, free_units, lock_car, ADMIN_TRANSITIONS
 from security import hash_password, verify_password, is_hashed, password_problem
 from db import get_db, get_cursor, init_app as init_db
 app = Flask(__name__)
@@ -209,97 +210,125 @@ def logout():
     session.clear()
     flash("You have been logged out", "success")
     return redirect(url_for('login'))
+CAR_SORTS = {
+    'price_asc': 'price_per_day ASC',
+    'price_desc': 'price_per_day DESC',
+    'name': 'brand ASC, model ASC',
+}
+
+
 @app.route('/dashboard')
 def dashboard():
-    car_type = request.args.get('type')
-    fuel = request.args.get('fuel')
-    seats = request.args.get('seats')
-    price = request.args.get('price')
-    cursor = get_cursor()
-    query = "SELECT * FROM cars WHERE available=1"
-    values = []
-    if car_type:
-        query += " AND car_type=%s"
-        values.append(car_type)
-    if fuel:
-        query += " AND fuel_type=%s"
-        values.append(fuel)
-    if seats:
-        query += " AND seats=%s"
-        values.append(seats)
-    if price:
-        query += " AND price_per_day <= %s"
-        values.append(int(price))
-    cursor.execute(query, tuple(values))
-    cars = cursor.fetchall()
-    return render_template('cars.html', cars=cars)
-@app.route('/car/<int:car_id>', methods=['GET', 'POST'])
-@login_required
-def car_details(car_id):
+    f = {k: request.args.get(k, '').strip() for k in
+         ('q', 'type', 'fuel', 'seats', 'price', 'pickup', 'drop', 'sort')}
 
+    # Availability window: the dates the user searched for, or "today" by default.
+    pickup, drop = None, None
+    if f['pickup'] or f['drop']:
+        pickup, drop, date_error = validate_range(f['pickup'], f['drop'])
+        if date_error:
+            flash(date_error, "error")
+            pickup = drop = None
+    dated_search = pickup is not None
+    if not dated_search:
+        pickup = date.today()
+        drop = pickup + timedelta(days=1)
+
+    query = """
+        SELECT * FROM (
+            SELECT c.*, c.car_count - (
+                SELECT COUNT(*) FROM bookings b
+                WHERE b.car_id = c.id AND b.status IN ('Pending', 'Confirmed')
+                  AND b.pickup_date < %s AND b.drop_date > %s
+            ) AS free_units
+            FROM cars c WHERE c.available = 1 AND c.car_count > 0
+        ) t WHERE 1=1
+    """
+    values = [drop, pickup]
+    if f['q']:
+        query += " AND CONCAT(brand, ' ', model) LIKE %s"
+        values.append(f"%{f['q']}%")
+    if f['type']:
+        query += " AND car_type=%s"
+        values.append(f['type'])
+    if f['fuel']:
+        query += " AND fuel_type=%s"
+        values.append(f['fuel'])
+    if f['seats'].isdigit():
+        query += " AND seats=%s"
+        values.append(int(f['seats']))
+    if f['price'].isdigit():
+        query += " AND price_per_day <= %s"
+        values.append(int(f['price']))
+    if dated_search:
+        query += " AND free_units > 0"
+    query += " ORDER BY " + CAR_SORTS.get(f['sort'], CAR_SORTS['price_asc'])
+
+    cur = get_cursor()
+    cur.execute(query, tuple(values))
+    cars = cur.fetchall()
+
+    # Filter dropdowns are built from the actual fleet rather than hardcoded.
+    cur.execute("SELECT DISTINCT car_type, fuel_type, seats FROM cars WHERE available = 1")
+    rows = cur.fetchall()
+    options = {
+        'types': sorted({r['car_type'] for r in rows if r['car_type']}),
+        'fuels': sorted({r['fuel_type'] for r in rows if r['fuel_type']}),
+        'seats': sorted({r['seats'] for r in rows if r['seats']}),
+    }
+    return render_template('cars.html', cars=cars, filters=f, options=options,
+                           dated_search=dated_search, pickup=pickup, drop=drop)
+
+
+@app.route('/car/<int:car_id>', methods=['GET', 'POST'])
+def car_details(car_id):
     cur = get_cursor()
     cur.execute("SELECT * FROM cars WHERE id=%s", (car_id,))
     car = cur.fetchone()
-
-    if not car:
-        flash("Car not found")
+    if not car or not car['available'] or car['car_count'] <= 0:
+        flash("This car is currently unavailable", "error")
         return redirect(url_for('dashboard'))
 
-    if car['car_count'] <= 0:
-        flash("This car is currently unavailable")
-        return redirect(url_for('dashboard'))
+    form = {'pickup': request.values.get('pickup', ''), 'drop': request.values.get('drop', '')}
+
+    def render():
+        return render_template('car_details.html', car=car, form=form, today=date.today())
 
     if request.method == 'POST':
-        pickup = request.form['pickup']
-        drop = request.form['drop']
+        if 'user_id' not in session:
+            flash("Please log in to book this car", "info")
+            return redirect(url_for('login', next=url_for('car_details', car_id=car_id)))
 
-        start = datetime.strptime(pickup, "%Y-%m-%d")
-        end = datetime.strptime(drop, "%Y-%m-%d")
+        pickup, drop, error = validate_range(form['pickup'], form['drop'])
+        if error:
+            flash(error, "error")
+            return render()
 
-        if end <= start:
-            flash("Invalid dates")
-            return redirect(request.url)
+        # Lock the car row so two people can't grab the last unit at the same time.
+        car = lock_car(cur, car_id)
+        if free_units(cur, car, pickup, drop) <= 0:
+            get_db().rollback()
+            flash("Sorry, this car is fully booked for those dates. Try different dates.", "error")
+            return render()
 
-        days = (end - start).days
-        total = days * car['price_per_day']
-
-        # 1️⃣ create booking
+        total = (drop - pickup).days * car['price_per_day']
         cur.execute("""
-            INSERT INTO bookings
-            (user_id, car_id, pickup_date, drop_date, total_price, status)
-            VALUES (%s,%s,%s,%s,%s,'Pending')
+            INSERT INTO bookings (user_id, car_id, pickup_date, drop_date, total_price, status)
+            VALUES (%s, %s, %s, %s, %s, 'Pending')
         """, (session['user_id'], car_id, pickup, drop, total))
-
         booking_id = cur.lastrowid
-
-        # 2️⃣ reduce stock
-        cur.execute("""
-            UPDATE cars
-            SET car_count = car_count - 1
-            WHERE id=%s AND car_count > 0
-        """, (car_id,))
-
-        # 3️⃣ fix availability
-        cur.execute("""
-            UPDATE cars
-            SET available = CASE
-                WHEN car_count <= 0 THEN 0
-                ELSE 1
-            END
-            WHERE id=%s
-        """, (car_id,))
-
         get_db().commit()
         return redirect(url_for('payment_page', booking_id=booking_id))
 
-    return render_template('car_details.html', car=car)
+    return render()
+
 
 @app.route('/payment/<int:booking_id>')
 @login_required
 def payment_page(booking_id):
     cur = get_cursor()
     cur.execute("""
-        SELECT b.*, c.brand, c.model, u.name, u.email
+        SELECT b.*, c.brand, c.model, c.image, c.price_per_day, u.name, u.email
         FROM bookings b
         JOIN cars c ON b.car_id = c.id
         JOIN users u ON b.user_id = u.id
@@ -307,95 +336,78 @@ def payment_page(booking_id):
     """, (booking_id, session['user_id']))
     booking = cur.fetchone()
     if not booking:
-        flash("Invalid payment request")
+        flash("Invalid payment request", "error")
         return redirect(url_for('dashboard'))
+    if booking['status'] != 'Pending':
+        flash(f"This booking is already {booking['status'].lower()}", "info")
+        return redirect(url_for('my_bookings'))
+    booking['days'] = (booking['drop_date'] - booking['pickup_date']).days
     return render_template('payment.html', booking=booking)
+
+
 @app.route('/confirm_payment/<int:booking_id>', methods=['POST'])
 @login_required
 def confirm_payment(booking_id):
-
     cur = get_cursor()
-
     cur.execute("""
-        SELECT car_id, total_price
-        FROM bookings
+        SELECT id, total_price FROM bookings
         WHERE id=%s AND user_id=%s AND status='Pending'
+        FOR UPDATE
     """, (booking_id, session['user_id']))
     booking = cur.fetchone()
-
     if not booking:
-        flash("Invalid or completed booking")
+        flash("Invalid or already completed booking", "error")
         return redirect(url_for('my_bookings'))
 
-    # payment
     cur.execute("""
-        INSERT INTO payments
-        (booking_id, user_id, amount, payment_method, payment_status)
-        VALUES (%s,%s,%s,'PhonePe','Paid')
+        INSERT INTO payments (booking_id, user_id, amount, payment_method, payment_status)
+        VALUES (%s, %s, %s, 'PhonePe', 'Paid')
     """, (booking_id, session['user_id'], booking['total_price']))
-
-    # confirm booking
-    cur.execute("""
-        UPDATE bookings SET status='Confirmed' WHERE id=%s
-    """, (booking_id,))
+    cur.execute("UPDATE bookings SET status='Confirmed' WHERE id=%s", (booking_id,))
     get_db().commit()
-    flash("Payment successful. Booking confirmed!")
+    flash("Payment received. Your booking is confirmed!", "success")
     return redirect(url_for('my_bookings'))
+
 
 @app.route('/my_bookings')
 @login_required
 def my_bookings():
     cur = get_cursor()
     cur.execute("""
-        SELECT b.*, c.model
+        SELECT b.*, c.brand, c.model, c.image
         FROM bookings b
         JOIN cars c ON b.car_id = c.id
         WHERE b.user_id = %s
+        ORDER BY b.pickup_date DESC, b.id DESC
     """, (session['user_id'],))
     bookings = cur.fetchall()
+    today = date.today()
     for b in bookings:
-        if b['status']:
-            b['status'] = b['status'].strip().capitalize()
-    return render_template('my_bookings.html', bookings=bookings)
+        b['days'] = (b['drop_date'] - b['pickup_date']).days
+        b['is_past'] = b['drop_date'] <= today
+    return render_template('my_bookings.html', bookings=bookings, today=today)
+
+
 @app.route('/cancel_booking/<int:booking_id>', methods=['POST'])
 @login_required
 def cancel_booking(booking_id):
-
     cur = get_cursor()
-
-    cur.execute("""
-        SELECT status, car_id
-        FROM bookings
-        WHERE id=%s AND user_id=%s
-    """, (booking_id, session['user_id']))
+    cur.execute("SELECT status FROM bookings WHERE id=%s AND user_id=%s FOR UPDATE",
+                (booking_id, session['user_id']))
     booking = cur.fetchone()
-
     if not booking:
-        flash("Booking not found")
+        flash("Booking not found", "error")
         return redirect(url_for('my_bookings'))
-
     if booking['status'] != 'Pending':
-        flash("You cannot cancel this booking")
+        flash("Only unpaid (pending) bookings can be cancelled", "error")
         return redirect(url_for('my_bookings'))
 
-    # cancel booking
-    cur.execute("""
-        UPDATE bookings
-        SET status='Cancelled'
-        WHERE id=%s
-    """, (booking_id,))
-
-    # restore stock
-    cur.execute("""
-        UPDATE cars
-        SET car_count = car_count + 1,
-            available = 1
-        WHERE id=%s
-    """, (booking['car_id'],))
-
+    # No stock bookkeeping needed: a cancelled booking simply stops counting as taken.
+    cur.execute("UPDATE bookings SET status='Cancelled' WHERE id=%s", (booking_id,))
     get_db().commit()
-    flash("Booking cancelled successfully")
+    flash("Booking cancelled", "success")
     return redirect(url_for('my_bookings'))
+
 
 @app.route('/profile')
 @login_required
@@ -610,71 +622,31 @@ def manage_bookings():
 @app.route('/admin/update_booking/<int:booking_id>/<status>', methods=['POST'])
 @admin_required
 def update_booking(booking_id, status):
-
-    if status not in ['Confirmed', 'Rejected']:
-        return redirect(url_for('manage_bookings'))
-
     cur = get_cursor()
-
-    cur.execute("""
-        SELECT status, car_id
-        FROM bookings
-        WHERE id=%s
-    """, (booking_id,))
+    cur.execute("SELECT * FROM bookings WHERE id=%s FOR UPDATE", (booking_id,))
     booking = cur.fetchone()
-
     if not booking:
-        flash("Booking not found")
+        flash("Booking not found", "error")
         return redirect(url_for('manage_bookings'))
 
-    old_status = booking['status']
-    car_id = booking['car_id']
+    if (booking['status'], status) not in ADMIN_TRANSITIONS:
+        flash(f"Can't change a {booking['status']} booking to {status}", "error")
+        return redirect(url_for('manage_bookings'))
 
-    # Pending → Rejected
-    if old_status == 'Pending' and status == 'Rejected':
-        cur.execute("""
-            UPDATE cars
-            SET car_count = car_count + 1,
-                available = 1
-            WHERE id=%s
-        """, (car_id,))
+    # Re-activating a rejected booking must not overbook the car.
+    if booking['status'] == 'Rejected' and status == 'Confirmed':
+        car = lock_car(cur, booking['car_id'])
+        if free_units(cur, car, booking['pickup_date'], booking['drop_date'],
+                      exclude_booking_id=booking_id) <= 0:
+            get_db().rollback()
+            flash("No units of this car are free for those dates", "error")
+            return redirect(url_for('manage_bookings'))
 
-    # Confirmed → Rejected
-    elif old_status == 'Confirmed' and status == 'Rejected':
-        cur.execute("""
-            UPDATE cars
-            SET car_count = car_count + 1,
-                available = 1
-            WHERE id=%s
-        """, (car_id,))
-
-    # Rejected → Confirmed
-    elif old_status == 'Rejected' and status == 'Confirmed':
-        cur.execute("""
-            UPDATE cars
-            SET car_count = car_count - 1
-            WHERE id=%s AND car_count > 0
-        """, (car_id,))
-
-        cur.execute("""
-            UPDATE cars
-            SET available = CASE
-                WHEN car_count <= 0 THEN 0
-                ELSE 1
-            END
-            WHERE id=%s
-        """, (car_id,))
-
-    # update booking status
-    cur.execute("""
-        UPDATE bookings
-        SET status=%s
-        WHERE id=%s
-    """, (status, booking_id))
-
+    cur.execute("UPDATE bookings SET status=%s WHERE id=%s", (status, booking_id))
     get_db().commit()
-    flash(f"Booking updated to {status}")
+    flash(f"Booking #{booking_id} marked {status}", "success")
     return redirect(url_for('manage_bookings'))
+
 
 if __name__ == '__main__':
     app.run(debug=True, use_reloader=True)
