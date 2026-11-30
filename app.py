@@ -833,4 +833,5 @@ def too_large(e):
 
 
 if __name__ == '__main__':
-    app.run(debug=True, use_reloader=True)
+    # Never enable debug in production: the Werkzeug debugger allows code execution.
+    app.run(debug=config.DEBUG, port=config.PORT)

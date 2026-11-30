@@ -6,6 +6,8 @@ BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 load_dotenv(os.path.join(BASE_DIR, '.env'))
 
 SECRET_KEY = os.environ.get('SECRET_KEY', 'dev-insecure-key')
+DEBUG = os.environ.get('FLASK_DEBUG', '0').lower() in ('1', 'true', 'yes')
+PORT = int(os.environ.get('PORT', '5000'))
 
 DB_CONFIG = {
     'host': os.environ.get('DB_HOST', 'localhost'),
