@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <title>Account Information</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+</head>
+
+<body class="min-h-screen bg-gradient-to-br from-indigo-500 to-purple-700 flex items-center justify-center">
+
+    <div class="w-full max-w-xl bg-white rounded-2xl shadow-2xl overflow-hidden">
+
+        <!-- Header -->
+        <div class="bg-gradient-to-r from-indigo-500 to-purple-600 px-6 py-5 flex justify-between items-center">
+            <h2 class="text-white text-2xl font-bold">Account Information</h2>
+
+            <a href="{{ url_for('dashboard') }}" class="bg-white/20 text-white px-4 py-2 rounded-lg
+              hover:bg-white/30 transition font-semibold text-sm">
+                ← Dashboard
+            </a>
+        </div>
+
+
+        <!-- Content -->
+        <div class="p-6 space-y-6">
+
+            <!-- Username -->
+            <div>
+                <label class="block font-semibold mb-1">Username</label>
+                <div class="flex gap-3">
+                    <input id="username-value" type="text" value="{{ user.name }}" disabled
+                        class="flex-1 px-4 py-2 border rounded-lg bg-gray-50">
+                    <button id="edit-username-btn" class="bg-purple-600 text-white px-5 rounded-lg hover:bg-purple-700">
+                        Edit
+                    </button>
+                </div>
+            </div>
+
+            <!-- Email -->
+            <div>
+                <label class="block font-semibold mb-1">Email Address</label>
+                <input type="email" value="{{ user.email }}" disabled
+                    class="w-full px-4 py-2 border rounded-lg bg-gray-50">
+            </div>
+
+            <!-- Password -->
+            <div>
+                <label class="block font-semibold mb-1">Password</label>
+                <input type="password" value="password" disabled class="w-full px-4 py-2 border rounded-lg bg-gray-50">
+            </div>
+
+            <!-- Change Password -->
+            <button id="change-password-btn"
+                class="w-full bg-purple-600 text-white py-3 rounded-xl font-semibold hover:bg-purple-700">
+                Change Password
+            </button>
+
+        </div>
+    </div>
+
+    <!-- Username Modal -->
+    <div id="username-modal" class="hidden fixed inset-0 bg-black/50 flex items-center justify-center">
+        <div class="bg-white w-96 rounded-xl p-6">
+            <h3 class="text-lg font-bold mb-4">Edit Username</h3>
+
+            <input id="new-username" class="w-full px-4 py-2 border rounded-lg mb-2" placeholder="New username">
+
+            <p id="username-error" class="text-red-600 text-sm hidden"></p>
+
+            <div class="flex justify-end gap-2 mt-4">
+                <button id="close-username" class="px-4 py-2 bg-gray-300 rounded-lg">
+                    Cancel
+                </button>
+                <button id="save-username" class="px-4 py-2 bg-purple-600 text-white rounded-lg">
+                    Save
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Password Modal -->
+    <div id="password-modal" class="hidden fixed inset-0 bg-black/50 flex items-center justify-center">
+        <div class="bg-white w-96 rounded-xl p-6">
+            <h3 class="text-lg font-bold mb-4">Change Password</h3>
+            <input id="current-password" type="password" placeholder="Current password"
+                class="w-full px-4 py-2 border rounded-lg mb-2">
+
+            <input id="new-password" type="password" placeholder="New password"
+                class="w-full px-4 py-2 border rounded-lg mb-2">
+
+            <input id="confirm-password" type="password" placeholder="Confirm password"
+                class="w-full px-4 py-2 border rounded-lg mb-2">
+
+            <p id="password-error" class="text-red-600 text-sm hidden"></p>
+
+            <div class="flex justify-end gap-2 mt-4">
+                <button id="close-password" class="px-4 py-2 bg-gray-300 rounded-lg">
+                    Cancel
+                </button>
+                <button id="save-password" class="px-4 py-2 bg-purple-600 text-white rounded-lg">
+                    Save
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Success Toast -->
+    <div id="success-message"
+        class="hidden fixed bottom-6 right-6 bg-green-600 text-white px-6 py-3 rounded-xl shadow-lg">
+        <span id="success-text"></span>
+    </div>
+
+    <script>
+        let currentUsername = "{{ user.name }}";
+
+        const usernameModal = document.getElementById('username-modal');
+        const passwordModal = document.getElementById('password-modal');
+        const successMessage = document.getElementById('success-message');
+        const successText = document.getElementById('success-text');
+
+        document.getElementById('edit-username-btn').onclick = () => {
+            document.getElementById('new-username').value = currentUsername;
+            usernameModal.classList.remove('hidden');
+        };
+
+        document.getElementById('change-password-btn').onclick = () => {
+            // ✅ Clear old values
+            document.getElementById('current-password').value = "";
+            document.getElementById('new-password').value = "";
+            document.getElementById('confirm-password').value = "";
+            document.getElementById('password-error').classList.add('hidden');
+
+            passwordModal.classList.remove('hidden');
+        };
+
+
+        document.getElementById('close-username').onclick = () => usernameModal.classList.add('hidden');
+        document.getElementById('close-password').onclick = () => passwordModal.classList.add('hidden');
+
+        /* Username update */
+        document.getElementById('save-username').onclick = async () => {
+            const name = document.getElementById('new-username').value.trim();
+            const error = document.getElementById('username-error');
+
+            const res = await fetch('/update_username', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ username: name })
+            });
+
+            const data = await res.json();
+
+            if (!data.success) {
+                error.textContent = data.message;
+                error.classList.remove('hidden');
+                return;
+            }
+
+            currentUsername = data.username;
+            document.getElementById('username-value').value = data.username;
+
+            usernameModal.classList.add('hidden');
+            successText.textContent = "Username updated successfully";
+            successMessage.classList.remove('hidden');
+
+            setTimeout(() => successMessage.classList.add('hidden'), 3000);
+        };
+
+        /* Password update */
+        document.getElementById('save-password').onclick = async () => {
+            const error = document.getElementById('password-error');
+
+            const current = document.getElementById('current-password').value;
+            const newPass = document.getElementById('new-password').value;
+            const confirm = document.getElementById('confirm-password').value;
+
+            error.classList.add('hidden');
+
+            // ✅ REQUIRED CHECK
+            if (newPass !== confirm) {
+                error.textContent = "New password and confirm password do not match";
+                error.classList.remove('hidden');
+                return;
+            }
+
+            const res = await fetch('/change_password', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    current: current,
+                    new: newPass,
+                    confirm: confirm   // 👈 important
+                })
+            });
+
+            const data = await res.json();
+
+            if (!data.success) {
+                error.textContent = data.message;
+                error.classList.remove('hidden');
+                return;
+            }
+            // Clear fields after success
+            document.getElementById('current-password').value = "";
+            document.getElementById('new-password').value = "";
+            document.getElementById('confirm-password').value = "";
+
+            passwordModal.classList.add('hidden');
+            successText.textContent = "Password changed successfully";
+            successMessage.classList.remove('hidden');
+
+            setTimeout(() => successMessage.classList.add('hidden'), 3000);
+        };
+
+    </script>
+
+</body>
+
+</html>

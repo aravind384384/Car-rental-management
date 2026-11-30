@@ -1,0 +1,153 @@
+/* =========================
+   GLOBAL STYLES
+========================= */
+
+body {
+    background-color: #f4f6f9;
+    font-family: 'Segoe UI', Tahoma, sans-serif;
+}
+
+h1, h2, h3, h4 {
+    font-weight: 600;
+}
+
+a {
+    text-decoration: none;
+}
+
+/* =========================
+   NAVBAR
+========================= */
+
+.navbar {
+    box-shadow: 0 2px 10px rgba(0,0,0,0.15);
+}
+
+.navbar-brand {
+    font-size: 1.5rem;
+    font-weight: bold;
+}
+
+/* =========================
+   FORMS
+========================= */
+
+form {
+    background: #fff;
+    padding: 25px;
+    border-radius: 8px;
+    box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+}
+
+.form-control {
+    border-radius: 6px;
+}
+
+.form-control:focus {
+    box-shadow: none;
+    border-color: #0d6efd;
+}
+
+/* =========================
+   BUTTONS
+========================= */
+
+.btn {
+    border-radius: 6px;
+    font-weight: 500;
+}
+
+.btn-primary {
+    background: linear-gradient(45deg, #007bff, #0056b3);
+    border: none;
+}
+
+.btn-success {
+    background: linear-gradient(45deg, #28a745, #1e7e34);
+    border: none;
+}
+
+.btn-danger {
+    background: linear-gradient(45deg, #dc3545, #a71d2a);
+    border: none;
+}
+
+.btn-warning {
+    background: linear-gradient(45deg, #ffc107, #d39e00);
+    border: none;
+}
+
+/* =========================
+   CAR CARDS
+========================= */
+
+.card {
+    border-radius: 10px;
+    box-shadow: 0 6px 20px rgba(0,0,0,0.12);
+    transition: transform 0.3s;
+}
+
+.card:hover {
+    transform: translateY(-6px);
+}
+
+.card img {
+    height: 200px;
+    object-fit: cover;
+}
+
+/* =========================
+   TABLES
+========================= */
+
+.table {
+    background: #fff;
+    border-radius: 6px;
+    overflow: hidden;
+}
+
+.table th {
+    background: #343a40;
+    color: #fff;
+}
+
+.table td, .table th {
+    text-align: center;
+    vertical-align: middle;
+}
+
+/* =========================
+   DASHBOARD CARDS
+========================= */
+
+.alert {
+    border-radius: 10px;
+    font-size: 1.2rem;
+    text-align: center;
+}
+
+/* =========================
+   FOOTER (OPTIONAL)
+========================= */
+
+.footer {
+    background: #212529;
+    color: #fff;
+    padding: 10px;
+    text-align: center;
+    margin-top: 40px;
+}
+
+/* =========================
+   RESPONSIVE
+========================= */
+
+@media (max-width: 768px) {
+    .card img {
+        height: 160px;
+    }
+
+    form {
+        padding: 20px;
+    }
+}

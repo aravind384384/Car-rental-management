@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en" class="h-full">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Welcome</title>
+
+  <!-- Tailwind -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <style>
+    body {
+      background-color: #0f172a;
+      color: #f1f5f9;
+    }
+  </style>
+</head>
+
+<body class="h-full flex items-center justify-center">
+
+  <div class="bg-slate-800 p-12 rounded-2xl shadow-xl w-full max-w-md">
+    
+    <h1 class="text-3xl font-bold text-center mb-4">
+      Welcome
+    </h1>
+
+    <p class="text-center text-slate-300 mb-8">
+      Get started by creating an account or signing in
+    </p>
+
+    <div class="flex flex-col gap-4">
+      
+      <!-- Register -->
+      <a href="{{ url_for('register') }}"
+         class="bg-blue-500 hover:bg-blue-600 transition text-center py-4 rounded-xl font-semibold">
+        Register
+      </a>
+
+      <!-- Login -->
+      <a href="{{ url_for('login') }}"
+         class="bg-violet-500 hover:bg-violet-600 transition text-center py-4 rounded-xl font-semibold">
+        Login
+      </a>
+
+    </div>
+
+  </div>
+
+</body>
+</html>

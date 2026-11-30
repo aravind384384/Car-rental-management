@@ -1,0 +1,28 @@
+<h2 class="text-2xl font-semibold mb-4">Payment</h2>
+
+<div class="grid grid-cols-2 gap-10">
+
+  <div>
+    <p><b>Name:</b> {{ booking.name }}</p>
+    <p><b>Email:</b> {{ booking.email }}</p>
+    <p><b>Car:</b> {{ booking.brand }} {{ booking.model }}</p>
+    <p><b>Pickup:</b> {{ booking.pickup_date }}</p>
+    <p><b>Drop:</b> {{ booking.drop_date }}</p>
+    <p class="text-xl font-bold mt-3">
+      Amount: ₹{{ booking.total_price }}
+    </p>
+  </div>
+  <a href="{{ url_for('my_bookings') }}"
+   class="inline-block mt-6 bg-gray-500 text-white px-6 py-2 rounded-lg">
+   Back to My Bookings
+</a>
+
+  <div class="text-center">
+    <h3 class="font-semibold mb-2">Scan & Pay (PhonePe)</h3>
+
+    <img src="{{ url_for('static', filename='images/payment_qr_demo.png') }}"
+         class="w-28 h-28 object-contain mx-auto mb-4 p-2 border rounded-lg shadow">
+        
+  </div>
+
+</div>

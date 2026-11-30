@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en" class="h-full">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>My Bookings</title>
+
+  <!-- Tailwind -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <style>
+    .status-badge {
+      display: inline-block;
+      padding: 6px 16px;
+      border-radius: 9999px;
+      font-size: 14px;
+      font-weight: 600;
+    }
+
+    .status-confirmed {
+      background-color: #d1fae5;
+      color: #065f46;
+    }
+
+    .status-pending {
+      background-color: #fef3c7;
+      color: #92400e;
+    }
+
+    .status-cancelled {
+      background-color: #fee2e2;
+      color: #991b1b;
+    }
+  </style>
+</head>
+
+<body class="h-full bg-sky-50">
+
+  <!-- Navbar -->
+  <nav class="bg-blue-900 text-white px-8 py-4 shadow sticky top-0 z-50">
+    <div class="max-w-7xl mx-auto flex justify-between items-center">
+      <h1 class="text-2xl font-bold">Car-Rental</h1>
+
+      <div class="flex items-center gap-6">
+        <a href="{{ url_for('my_bookings') }}" class="hover:opacity-80 transition">
+          My Bookings
+        </a>
+        <a href="{{ url_for('profile') }}" class="btn btn-info">Profile</a>
+        <a href="{{ url_for('logout') }}" class="border border-white/30 px-5 py-2 rounded-lg
+                      hover:bg-white/20 transition font-semibold text-sm">
+          Logout
+        </a>
+      </div>
+    </div>
+  </nav>
+
+  <!-- Main -->
+  <main class="max-w-6xl mx-auto px-8 py-12">
+
+    <div class="flex justify-between items-center mb-8">
+      <h2 class="text-slate-800 text-2xl font-semibold">My Bookings</h2>
+      <a href="/dashboard" class="bg-gray-500 text-white px-6 py-2 rounded-lg font-semibold hover:bg-gray-600">
+        ← Back to Dashboard
+      </a>
+    </div>
+
+    {% if bookings %}
+
+    <div class="bg-white rounded-2xl shadow overflow-hidden">
+      <table class="w-full border-collapse">
+        <thead>
+          <tr class="bg-gradient-to-r from-indigo-500 to-purple-600">
+            <th class="px-6 py-5 text-left text-white text-sm font-semibold uppercase">Car</th>
+            <th class="px-6 py-5 text-left text-white text-sm font-semibold uppercase">Pickup</th>
+            <th class="px-6 py-5 text-left text-white text-sm font-semibold uppercase">Drop</th>
+            <th class="px-6 py-5 text-left text-white text-sm font-semibold uppercase">Total</th>
+            <th class="px-6 py-5 text-center text-white text-sm font-semibold uppercase">Status</th>
+            <th class="px-6 py-5 text-center text-white text-sm font-semibold uppercase">Action</th>
+          </tr>
+        </thead>
+
+        <tbody>
+          {% for b in bookings %}
+          <tr class="border-b hover:bg-slate-50 transition">
+            <td class="px-6 py-6">
+              <div class="text-slate-800 font-semibold text-base">
+                {{ b.model }}
+              </div>
+            </td>
+
+            <td class="px-6 py-6 text-slate-700 font-medium">
+              {{ b.pickup_date }}
+            </td>
+
+            <td class="px-6 py-6 text-slate-700 font-medium">
+              {{ b.drop_date }}
+            </td>
+
+            <td class="px-6 py-6">
+              <div class="text-cyan-500 text-xl font-bold">
+                ₹{{ b.total_price }}
+              </div>
+            </td>
+
+            <td class="px-6 py-6 text-center">
+              {% if b.status|lower|trim == 'confirmed' %}
+              <span class="status-badge status-confirmed">Confirmed</span>
+              {% elif b.status|lower|trim == 'pending' %}
+              <span class="status-badge status-pending">Pending</span>
+              {% elif b.status|lower|trim == 'rejected' %}
+              <span class="status-badge status-cancelled">Rejected</span>
+              {% else %}
+              <span class="status-badge bg-gray-200 text-gray-700">
+                {{ b.status }}
+              </span>
+              {% endif %}
+            </td>
+            <td class="px-6 py-6 text-center">
+              {% if b.status|lower|trim == 'pending' %}
+              <form method="post" action="{{ url_for('cancel_booking', booking_id=b.id) }}"
+                onsubmit="return confirm('Are you sure you want to cancel this booking?');">
+                <button class="bg-red-500 hover:bg-red-600 text-white px-4 py-2 rounded-lg
+               font-semibold text-sm transition">
+                  Cancel
+                </button>
+              </form>
+              {% else %}
+              <span class="text-gray-400 text-sm">—</span>
+              {% endif %}
+            </td>
+
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    {% else %}
+
+    <!-- Empty state -->
+    <div class="bg-white rounded-xl p-16 text-center shadow">
+      <div class="text-6xl mb-4">📋</div>
+      <h3 class="text-slate-800 text-2xl font-semibold mb-2">No Bookings Yet</h3>
+      <p class="text-slate-500 mb-6">
+        Start exploring our cars and make your first booking!
+      </p>
+      <a href="/dashboard" class="bg-cyan-500 text-white px-8 py-3 rounded-lg font-semibold hover:bg-cyan-600">
+        Browse Cars
+      </a>
+    </div>
+
+    {% endif %}
+
+  </main>
+
+</body>
+
+</html>

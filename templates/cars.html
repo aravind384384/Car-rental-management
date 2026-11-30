@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <title>Car Rental Dashboard</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <!-- Tailwind -->
+    <script src="https://cdn.tailwindcss.com"></script>
+
+    <style>
+        body {
+            background-color: #f0f9ff;
+        }
+    </style>
+</head>
+
+<body>
+
+    <!-- NAVBAR -->
+    <nav class="bg-blue-900 text-white px-8 py-4 shadow sticky top-0 z-50">
+        <div class="max-w-7xl mx-auto flex justify-between items-center">
+            <h1 class="text-2xl font-bold">Car-Rental</h1>
+
+            <div class="flex items-center gap-6">
+                <a href="{{ url_for('my_bookings') }}" class="hover:opacity-80 transition">
+                    My Bookings
+                </a>
+                <a href="{{ url_for('profile') }}" class="btn btn-info">Profile</a>
+                <a href="{{ url_for('logout') }}" class="border border-white/30 px-5 py-2 rounded-lg
+                      hover:bg-white/20 transition font-semibold text-sm">
+                    Logout
+                </a>
+            </div>
+        </div>
+    </nav>
+
+    <!-- MAIN CONTENT -->
+    <div class="max-w-7xl mx-auto px-8 py-12">
+
+        <div class="text-center mb-12">
+            <h2 class="text-3xl font-bold text-slate-800 mb-2">
+                Available Cars
+            </h2>
+            <p class="text-slate-500 text-lg">
+                Choose your perfect ride
+            </p>
+        </div>
+        <!-- FILTERS -->
+        <form method="get" class="bg-white p-6 rounded-xl shadow mb-10">
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+
+                <!-- Car Type -->
+                <select name="type" class="border rounded-lg px-4 py-2">
+                    <option value="">Car Type</option>
+                    <option value="SUV">SUV</option>
+                    <option value="Sedan">Sedan</option>
+                    <option value="Hatchback">Hatchback</option>
+                    <option value="MPV">MPV</option>
+                </select>
+
+                <!-- Fuel Type -->
+                <select name="fuel" class="border rounded-lg px-4 py-2">
+                    <option value="">Fuel Type</option>
+                    <option value="Petrol">Petrol</option>
+                    <option value="Diesel">Diesel</option>
+                    <option value="Hybrid">Hybrid</option>
+                    <option value="Electric">Electric</option>
+                </select>
+
+                <!-- Seating Capacity -->
+                <select name="seats" class="border rounded-lg px-4 py-2">
+                    <option value="">Seating</option>
+                    <option value="5">5 Seater</option>
+                    <option value="7">7 Seater</option>
+                    <option value="8">8 Seater</option>
+                </select>
+
+                <!-- Max Price -->
+                <select name="price" class="border rounded-lg px-4 py-2">
+                    <option value="">Max Price / Day</option>
+                    <option value="2000">Below ₹2000</option>
+                    <option value="3000">Below ₹3000</option>
+                    <option value="4000">Below ₹4000</option>
+                    <option value="5000">Below ₹5000</option>
+                    <option value="6000">Below ₹6000</option>
+                </select>
+
+            </div>
+
+            <div class="mt-6 text-center">
+                <button class="bg-blue-900 text-white px-8 py-2 rounded-lg font-semibold hover:bg-blue-800">
+                    Apply Filters
+                </button>
+                <a href="{{ url_for('dashboard') }}" class="inline-block mt-6 px-6 py-2 border border-blue-900
+          text-blue-900 rounded-lg font-semibold hover:bg-blue-50">
+                    Clear Filters
+                </a>
+
+            </div>
+        </form>
+
+
+        <!-- CARS GRID -->
+        {% if cars %}
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-8">
+
+            {% for car in cars %}
+            <div class="bg-white rounded-xl shadow-md hover:shadow-xl
+                transition-all duration-200 hover:-translate-y-1">
+
+                 <img src="{{ url_for('static', filename=car.image) }}"
+         class="img-fluid h-48 w-full object-cover rounded-t-xl">
+
+
+                <div class="p-6">
+
+                    <h3 class="text-xl font-bold text-slate-800 mb-2">
+                        {{ car.brand }} {{ car.model }}
+                    </h3>
+
+                    <p class="text-slate-600 mb-4">
+                        ₹{{ car.price_per_day }} / day
+                    </p>
+
+                    <a href="{{ url_for('car_details', car_id=car.id) }}" class="block text-center bg-cyan-500 text-white
+                      py-3 rounded-lg font-semibold
+                      hover:bg-cyan-600 transition">
+                        View
+                    </a>
+                </div>
+            </div>
+            {% endfor %}
+
+        </div>
+
+        {% else %}
+        <!-- NO CARS FOUND -->
+        <div class="text-center py-20">
+            <h3 class="text-2xl font-semibold text-slate-700 mb-2">
+                🚗 No cars found
+            </h3>
+            <p class="text-slate-500 text-lg">
+                Try adjusting your filters
+            </p>
+        </div>
+        {% endif %}
+
+    </div>
+
+</body>
+
+</html>

@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Booking Management</title>
+
+    <!-- Tailwind -->
+    <script src="https://cdn.tailwindcss.com"></script>
+
+    <!-- Bootstrap -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+</head>
+
+<body class="bg-gray-100 min-h-screen">
+
+    <!-- NAVBAR -->
+    <nav class="navbar navbar-dark bg-dark px-3">
+        <span class="navbar-brand">Admin Panel</span>
+        <div class="d-flex gap-2">
+            <a href="{{ url_for('admin_dashboard') }}" class="btn btn-warning">Dashboard</a>
+            <a href="{{ url_for('manage_cars') }}" class="btn btn-info">Manage Cars</a>
+            <a href="{{ url_for('manage_users') }}" class="btn btn-info">Manage Users</a>
+            <a href="{{ url_for('manage_bookings') }}" class="btn btn-info">Manage Bookings</a>
+            <a href="{{ url_for('logout') }}" class="btn btn-danger">Logout</a>
+        </div>
+    </nav>
+
+    <!-- CONTENT -->
+    <div class="max-w-7xl mx-auto p-8">
+
+        <h2 class="text-3xl font-bold mb-6">Booking Management</h2>
+
+        <!-- FLASH MESSAGES -->
+        {% with messages = get_flashed_messages() %}
+        {% if messages %}
+            <div class="mb-4">
+                {% for msg in messages %}
+                    <div class="alert alert-info">{{ msg }}</div>
+                {% endfor %}
+            </div>
+        {% endif %}
+        {% endwith %}
+
+        <div class="bg-white rounded-xl shadow overflow-hidden">
+
+            <table class="w-full text-left">
+                <thead class="bg-gray-200">
+                    <tr>
+                        <th class="p-4">User</th>
+                        <th class="p-4">Car</th>
+                        <th class="p-4">Dates</th>
+                        <th class="p-4">Total</th>
+                        <th class="p-4">Status</th>
+                        <th class="p-4 text-center">Action</th>
+                    </tr>
+                </thead>
+
+                <tbody>
+                    {% for b in bookings %}
+                    <tr class="border-t align-middle">
+
+                        <td class="p-4 font-medium">
+                            {{ b.user_name }}
+                        </td>
+
+                        <td class="p-4">
+                            {{ b.brand }} {{ b.model }}
+                        </td>
+
+                        <td class="p-4 text-sm">
+                            {{ b.pickup_date }} → {{ b.drop_date }}
+                        </td>
+
+                        <td class="p-4 font-semibold">
+                            ₹{{ b.total_price }}
+                        </td>
+
+                        <!-- STATUS -->
+                        <td class="p-4">
+                            {% if b.status == 'Pending' %}
+                                <span class="text-yellow-600 font-semibold">Pending</span>
+                            {% elif b.status == 'Confirmed' %}
+                                <span class="text-green-600 font-semibold">Approved</span>
+                            {% elif b.status == 'Rejected' %}
+                                <span class="text-red-600 font-semibold">Rejected</span>
+                            {% else %}
+                                <span class="text-gray-500 font-semibold">{{ b.status }}</span>
+                            {% endif %}
+                        </td>
+
+                        <!-- ACTIONS -->
+                        <td class="p-4 text-center">
+                            <div class="flex gap-2 justify-center">
+
+                                {% if b.status == 'Pending' %}
+                                    <!-- Pending → Approve + Reject -->
+                                    <form method="post"
+                                        action="{{ url_for('update_booking', booking_id=b.id, status='Confirmed') }}">
+                                        <button class="btn btn-success btn-sm">
+                                            Approve
+                                        </button>
+                                    </form>
+
+                                    <form method="post"
+                                        action="{{ url_for('update_booking', booking_id=b.id, status='Rejected') }}">
+                                        <button class="btn btn-danger btn-sm">
+                                            Reject
+                                        </button>
+                                    </form>
+
+                                {% elif b.status == 'Confirmed' %}
+                                    <!-- Confirmed → Reject only -->
+                                    <form method="post"
+                                        action="{{ url_for('update_booking', booking_id=b.id, status='Rejected') }}">
+                                        <button class="btn btn-danger btn-sm">
+                                            Reject
+                                        </button>
+                                    </form>
+
+                                {% elif b.status == 'Rejected' %}
+                                    <!-- Rejected → Approve only -->
+                                    <form method="post"
+                                        action="{{ url_for('update_booking', booking_id=b.id, status='Confirmed') }}">
+                                        <button class="btn btn-success btn-sm">
+                                            Approve
+                                        </button>
+                                    </form>
+
+                                {% else %}
+                                    <span class="text-gray-400 text-sm">—</span>
+                                {% endif %}
+
+                            </div>
+                        </td>
+
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+
+        </div>
+
+        <a href="{{ url_for('admin_dashboard') }}"
+           class="inline-block mt-6 text-blue-700 font-semibold">
+            ← Back to Dashboard
+        </a>
+
+    </div>
+
+</body>
+</html>
