@@ -14,6 +14,7 @@ app = Flask(__name__)
 UPLOAD_FOLDER = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'static', 'images')
 ALLOWED_EXTENSIONS = {'png', 'jpg', 'jpeg', 'webp'}
 app.config['UPLOAD_FOLDER'] = UPLOAD_FOLDER
+app.config['MAX_CONTENT_LENGTH'] = 5 * 1024 * 1024  # 5 MB uploads
 app.secret_key = config.SECRET_KEY
 init_db(app)
 def allowed_file(filename):
@@ -472,153 +473,221 @@ def admin_dashboard():
         'admin/admin_dashboard.html',
         users=users, cars=cars, bookings=bookings
     )
+CAR_TYPES = ['Hatchback', 'Sedan', 'SUV', 'MPV']
+FUEL_TYPES = ['Petrol', 'Diesel', 'CNG', 'Hybrid', 'Electric']
+
+
+def parse_car_form(form, defaults=None):
+    """Validate the add/edit car form. Returns (data, error)."""
+    defaults = defaults or {}
+
+    def field(name, default_key):
+        return (form.get(name) if form.get(name) is not None else str(defaults.get(default_key, ''))).strip()
+
+    data = {
+        'brand': field('brand', 'brand'),
+        'model': field('model', 'model'),
+        'car_type': field('type', 'car_type'),
+        'fuel_type': field('fuel', 'fuel_type'),
+    }
+    if not data['brand'] or not data['model']:
+        return data, "Brand and model are required"
+    if len(data['brand']) > 50 or len(data['model']) > 50:
+        return data, "Brand and model must be 50 characters or fewer"
+    if data['car_type'] not in CAR_TYPES:
+        return data, "Please choose a valid car type"
+    if data['fuel_type'] not in FUEL_TYPES:
+        return data, "Please choose a valid fuel type"
+    try:
+        data['seats'] = int(field('seats', 'seats'))
+        data['price_per_day'] = int(field('price', 'price_per_day'))
+        data['car_count'] = int(field('car_count', 'car_count'))
+    except ValueError:
+        return data, "Seats, price and car count must be whole numbers"
+    if not 2 <= data['seats'] <= 12:
+        return data, "Seats must be between 2 and 12"
+    if not 100 <= data['price_per_day'] <= 100000:
+        return data, "Price per day must be between ₹100 and ₹1,00,000"
+    if not 0 <= data['car_count'] <= 500:
+        return data, "Car count must be between 0 and 500"
+    available = form.get('available', defaults.get('available', 1))
+    data['available'] = 1 if str(available) == '1' and data['car_count'] > 0 else 0
+    return data, None
+
+
+def save_car_image(file):
+    """Save an uploaded image and return its static-relative path, or (None, error)."""
+    if not file or file.filename == '':
+        return None, "Please choose an image"
+    if not allowed_file(file.filename):
+        return None, "Image must be PNG, JPG, JPEG or WEBP"
+    filename = secure_filename(file.filename) or 'car.jpg'
+    unique_name = f"{int(datetime.now().timestamp())}_{filename}"
+    file.save(os.path.join(app.config['UPLOAD_FOLDER'], unique_name))
+    return f"images/{unique_name}", None
+
+
 @app.route('/admin/manage_cars')
 @admin_required
 def manage_cars():
     cur = get_cursor()
-    cur.execute("SELECT * FROM cars")
+    cur.execute("""
+        SELECT c.*,
+               (SELECT COUNT(*) FROM bookings b WHERE b.car_id = c.id) AS booking_count,
+               c.car_count - (SELECT COUNT(*) FROM bookings b
+                              WHERE b.car_id = c.id AND b.status IN ('Pending', 'Confirmed')
+                                AND b.pickup_date <= CURDATE() AND b.drop_date > CURDATE())
+                   AS free_today
+        FROM cars c ORDER BY c.brand, c.model
+    """)
     cars = cur.fetchall()
-    return render_template('admin/manage_cars.html', cars=cars)
+    return render_template('admin/manage_cars.html', cars=cars,
+                           car_types=CAR_TYPES, fuel_types=FUEL_TYPES)
+
+
 @app.route('/admin/manage_users')
 @admin_required
 def manage_users():
-    cursor = get_cursor()
-    cursor.execute("SELECT id, name, email, is_blocked FROM users where role='user'")
-    users = cursor.fetchall()
-    return render_template('admin/manage_users.html', users=users)
+    q = request.args.get('q', '').strip()
+    sql = """
+        SELECT u.id, u.name, u.email, u.is_blocked,
+               COUNT(b.id) AS booking_count,
+               COALESCE(SUM(CASE WHEN b.status = 'Confirmed' THEN b.total_price END), 0) AS spent
+        FROM users u LEFT JOIN bookings b ON b.user_id = u.id
+        WHERE u.role = 'user'
+    """
+    params = []
+    if q:
+        sql += " AND (u.name LIKE %s OR u.email LIKE %s)"
+        params += [f"%{q}%", f"%{q}%"]
+    sql += " GROUP BY u.id ORDER BY u.name"
+    cur = get_cursor()
+    cur.execute(sql, tuple(params))
+    return render_template('admin/manage_users.html', users=cur.fetchall(), q=q)
+
+
 @app.route('/admin/toggle_user/<int:user_id>', methods=['POST'])
 @admin_required
 def toggle_user(user_id):
-    cursor = get_cursor()
-    cursor.execute(
-        "UPDATE users SET is_blocked = NOT is_blocked WHERE id = %s",
-        (user_id,)
-    )
+    cur = get_cursor()
+    # role='user' guard: admins can't be blocked (and can't lock themselves out).
+    cur.execute("UPDATE users SET is_blocked = NOT is_blocked WHERE id=%s AND role='user'",
+                (user_id,))
     get_db().commit()
-    return redirect(url_for('manage_users'))
+    if cur.rowcount:
+        flash("User status updated", "success")
+    else:
+        flash("User not found", "error")
+    return redirect(url_for('manage_users', q=request.args.get('q', '')))
+
+
 @app.route('/admin/add_car', methods=['POST'])
 @admin_required
 def add_car():
-
-    file = request.files.get('image')
-
-    if not file or file.filename == '':
-        flash("No image selected")
+    data, error = parse_car_form(request.form)
+    if error:
+        flash(error, "error")
         return redirect(url_for('manage_cars'))
-
-    if not allowed_file(file.filename):
-        flash("Invalid image type")
+    image_path, error = save_car_image(request.files.get('image'))
+    if error:
+        flash(error, "error")
         return redirect(url_for('manage_cars'))
-
-    filename = secure_filename(file.filename)
-    unique_name = f"{int(datetime.now().timestamp())}_{filename}"
-
-    file.save(os.path.join(app.config['UPLOAD_FOLDER'], unique_name))
-    image_path = f"images/{unique_name}"
-
-    d = request.form
-    car_count = int(d['car_count'])
-
-    # ✅ availability logic
-    available = 0 if car_count == 0 else 1
 
     cur = get_cursor()
     cur.execute("""
-        INSERT INTO cars
-        (brand, model, car_type, fuel_type, seats, price_per_day, car_count, available, image)
-        VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)
-    """, (
-        d['brand'],
-        d['model'],
-        d['type'],
-        d['fuel'],
-        d['seats'],
-        d['price'],
-        car_count,
-        available,
-        image_path
-    ))
-
+        INSERT INTO cars (brand, model, car_type, fuel_type, seats, price_per_day,
+                          car_count, available, image)
+        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
+    """, (data['brand'], data['model'], data['car_type'], data['fuel_type'], data['seats'],
+          data['price_per_day'], data['car_count'], data['available'], image_path))
     get_db().commit()
-    flash("Car added successfully")
+    flash(f"{data['brand']} {data['model']} added", "success")
     return redirect(url_for('manage_cars'))
+
 
 @app.route('/admin/edit_car/<int:car_id>', methods=['GET', 'POST'])
 @admin_required
 def edit_car(car_id):
-
     cur = get_cursor()
     cur.execute("SELECT * FROM cars WHERE id=%s", (car_id,))
     car = cur.fetchone()
-
     if not car:
-        flash("Car not found")
+        flash("Car not found", "error")
         return redirect(url_for('manage_cars'))
 
     if request.method == 'POST':
-        brand = request.form['brand']
-        model = request.form['model']
-        price = request.form['price']
-        car_count = int(request.form['car_count'])
-        available = int(request.form['available'])
-
-        # 🔒 enforce consistency
-        if car_count <= 0:
-            available = 0
-
+        data, error = parse_car_form(request.form, defaults=car)
+        image_path = car['image']
+        new_image = request.files.get('image')
+        if not error and new_image and new_image.filename:
+            image_path, error = save_car_image(new_image)
+        if error:
+            flash(error, "error")
+            return render_template('admin/edit_car.html', car={**car, **data},
+                                   car_types=CAR_TYPES, fuel_types=FUEL_TYPES)
         cur.execute("""
-            UPDATE cars
-            SET brand=%s,
-                model=%s,
-                price_per_day=%s,
-                car_count=%s,
-                available=%s
+            UPDATE cars SET brand=%s, model=%s, car_type=%s, fuel_type=%s, seats=%s,
+                            price_per_day=%s, car_count=%s, available=%s, image=%s
             WHERE id=%s
-        """, (brand, model, price, car_count, available, car_id))
-
+        """, (data['brand'], data['model'], data['car_type'], data['fuel_type'], data['seats'],
+              data['price_per_day'], data['car_count'], data['available'], image_path, car_id))
         get_db().commit()
-        flash("Car updated successfully")
+        flash("Car updated", "success")
         return redirect(url_for('manage_cars'))
 
-    return render_template('admin/edit_car.html', car=car)
+    return render_template('admin/edit_car.html', car=car,
+                           car_types=CAR_TYPES, fuel_types=FUEL_TYPES)
 
-@app.route('/admin/delete_car/<int:car_id>', methods=['POST', 'GET'])
+
+@app.route('/admin/delete_car/<int:car_id>', methods=['POST'])
 @admin_required
 def delete_car(car_id):
     cur = get_cursor()
-    cur.execute("SELECT id FROM cars WHERE id=%s", (car_id,))
+    cur.execute("SELECT id, brand, model FROM cars WHERE id=%s", (car_id,))
     car = cur.fetchone()
     if not car:
-        flash("Car not found")
+        flash("Car not found", "error")
+        return redirect(url_for('manage_cars'))
+    cur.execute("SELECT COUNT(*) AS n FROM bookings WHERE car_id=%s", (car_id,))
+    if cur.fetchone()['n']:
+        # Deleting would orphan booking/payment history (and violates the FK).
+        flash(f"{car['brand']} {car['model']} has booking history and can't be deleted. "
+              "Edit it and set it to Hidden instead.", "error")
         return redirect(url_for('manage_cars'))
     cur.execute("DELETE FROM cars WHERE id=%s", (car_id,))
     get_db().commit()
-    flash("Car deleted successfully")
+    flash(f"{car['brand']} {car['model']} deleted", "success")
     return redirect(url_for('manage_cars'))
+
+
+BOOKING_STATUSES = ['Pending', 'Confirmed', 'Rejected', 'Cancelled']
+
+
 @app.route('/admin/manage_bookings')
 @admin_required
 def manage_bookings():
+    status = request.args.get('status', '')
+    sql = """
+        SELECT b.id, u.name AS user_name, u.email AS user_email, c.brand, c.model,
+               b.pickup_date, b.drop_date, b.total_price, b.status
+        FROM bookings b
+        JOIN users u ON b.user_id = u.id
+        JOIN cars c ON b.car_id = c.id
+    """
+    params = []
+    if status in BOOKING_STATUSES:
+        sql += " WHERE b.status = %s"
+        params.append(status)
+    sql += " ORDER BY b.id DESC"
     cur = get_cursor()
-    cur.execute("""
-    SELECT 
-    b.id,
-    u.name AS user_name,
-    c.brand,
-    c.model,
-    c.car_count,
-    c.available,
-    b.pickup_date,
-    b.drop_date,
-    b.total_price,
-    b.status
-    FROM bookings b
-    JOIN users u ON b.user_id = u.id
-    JOIN cars c ON b.car_id = c.id
-    ORDER BY b.id DESC
-
-    """)
+    cur.execute(sql, tuple(params))
     bookings = cur.fetchall()
-    return render_template('admin/manage_bookings.html', bookings=bookings)
+    cur.execute("SELECT status, COUNT(*) AS n FROM bookings GROUP BY status")
+    counts = {r['status']: r['n'] for r in cur.fetchall()}
+    return render_template('admin/manage_bookings.html', bookings=bookings, status=status,
+                           statuses=BOOKING_STATUSES, counts=counts)
+
+
 @app.route('/admin/update_booking/<int:booking_id>/<status>', methods=['POST'])
 @admin_required
 def update_booking(booking_id, status):
@@ -646,6 +715,12 @@ def update_booking(booking_id, status):
     get_db().commit()
     flash(f"Booking #{booking_id} marked {status}", "success")
     return redirect(url_for('manage_bookings'))
+
+
+@app.errorhandler(413)
+def too_large(e):
+    flash("That file is too large (max 5 MB)", "error")
+    return redirect(request.referrer or url_for('index'))
 
 
 if __name__ == '__main__':

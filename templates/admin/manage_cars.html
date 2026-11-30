@@ -35,9 +35,10 @@
             <td>{{ 'Available' if car.available else 'Unavailable' }}</td>
             <td>
                 <a href="/admin/edit_car/{{ car.id }}" class="btn btn-sm btn-warning">Edit</a>
-                <a href="/admin/delete_car/{{ car.id }}"
-                class="btn btn-sm btn-danger"
-                onclick="return confirm('Delete this car?')" type="Delete">Delete</a>
+                <form method="post" action="{{ url_for('delete_car', car_id=car.id) }}" style="display:inline"
+                      onsubmit="return confirm('Delete this car?')">
+                    <button class="btn btn-sm btn-danger">Delete</button>
+                </form>
             </td>
             <td>{{ car.car_count }}</td>
         </tr>
