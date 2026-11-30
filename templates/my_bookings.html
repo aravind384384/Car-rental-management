@@ -1,159 +1,91 @@
-<!doctype html>
-<html lang="en" class="h-full">
+{% extends 'base.html' %}
+{% from '_icons.html' import status_badge %}
+{% block title %}My bookings{% endblock %}
 
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>My Bookings</title>
-
-  <!-- Tailwind -->
-  <script src="https://cdn.tailwindcss.com"></script>
-
-  <style>
-    .status-badge {
-      display: inline-block;
-      padding: 6px 16px;
-      border-radius: 9999px;
-      font-size: 14px;
-      font-weight: 600;
-    }
-
-    .status-confirmed {
-      background-color: #d1fae5;
-      color: #065f46;
-    }
-
-    .status-pending {
-      background-color: #fef3c7;
-      color: #92400e;
-    }
-
-    .status-cancelled {
-      background-color: #fee2e2;
-      color: #991b1b;
-    }
-  </style>
-</head>
-
-<body class="h-full bg-sky-50">
-
-  <!-- Navbar -->
-  <nav class="bg-blue-900 text-white px-8 py-4 shadow sticky top-0 z-50">
-    <div class="max-w-7xl mx-auto flex justify-between items-center">
-      <h1 class="text-2xl font-bold">Car-Rental</h1>
-
-      <div class="flex items-center gap-6">
-        <a href="{{ url_for('my_bookings') }}" class="hover:opacity-80 transition">
-          My Bookings
-        </a>
-        <a href="{{ url_for('profile') }}" class="btn btn-info">Profile</a>
-        <a href="{{ url_for('logout') }}" class="border border-white/30 px-5 py-2 rounded-lg
-                      hover:bg-white/20 transition font-semibold text-sm">
-          Logout
-        </a>
-      </div>
+{% macro booking_card(b) %}
+<article class="card fade-up flex flex-col gap-4 p-4 sm:flex-row sm:items-center sm:p-5">
+  <img src="{{ url_for('static', filename=b.image) }}" alt="" class="h-28 w-full rounded-xl object-cover sm:h-20 sm:w-32">
+  <div class="min-w-0 flex-1">
+    <div class="flex flex-wrap items-center gap-2">
+      <h3 class="font-semibold">{{ b.brand }} {{ b.model }}</h3>
+      {{ status_badge(b.status) }}
     </div>
-  </nav>
-
-  <!-- Main -->
-  <main class="max-w-6xl mx-auto px-8 py-12">
-
-    <div class="flex justify-between items-center mb-8">
-      <h2 class="text-slate-800 text-2xl font-semibold">My Bookings</h2>
-      <a href="/dashboard" class="bg-gray-500 text-white px-6 py-2 rounded-lg font-semibold hover:bg-gray-600">
-        ← Back to Dashboard
-      </a>
+    <p class="mt-1.5 flex items-center gap-1.5 text-sm text-slate-500">
+      {{ icon('calendar', 'w-4 h-4 shrink-0') }}
+      {{ b.pickup_date.strftime('%d %b') }} → {{ b.drop_date.strftime('%d %b %Y') }}
+      <span class="text-slate-300">·</span> {{ b.days }} day{{ 's' if b.days != 1 }}
+    </p>
+    <p class="mt-1 text-xs text-slate-400">Booking #{{ b.id }}</p>
+  </div>
+  <div class="flex items-center justify-between gap-4 sm:flex-col sm:items-end">
+    <p class="text-lg font-bold">₹{{ '{:,}'.format(b.total_price) }}</p>
+    {% if b.status == 'Pending' %}
+    <div class="flex gap-2">
+      <form method="post" action="{{ url_for('cancel_booking', booking_id=b.id) }}"
+            onsubmit="return confirm('Cancel this booking?')">
+        <button class="btn-secondary btn-sm">Cancel</button>
+      </form>
+      <a href="{{ url_for('payment_page', booking_id=b.id) }}" class="btn-primary btn-sm">Pay now</a>
     </div>
+    {% endif %}
+  </div>
+</article>
+{% endmacro %}
 
-    {% if bookings %}
-
-    <div class="bg-white rounded-2xl shadow overflow-hidden">
-      <table class="w-full border-collapse">
-        <thead>
-          <tr class="bg-gradient-to-r from-indigo-500 to-purple-600">
-            <th class="px-6 py-5 text-left text-white text-sm font-semibold uppercase">Car</th>
-            <th class="px-6 py-5 text-left text-white text-sm font-semibold uppercase">Pickup</th>
-            <th class="px-6 py-5 text-left text-white text-sm font-semibold uppercase">Drop</th>
-            <th class="px-6 py-5 text-left text-white text-sm font-semibold uppercase">Total</th>
-            <th class="px-6 py-5 text-center text-white text-sm font-semibold uppercase">Status</th>
-            <th class="px-6 py-5 text-center text-white text-sm font-semibold uppercase">Action</th>
-          </tr>
-        </thead>
-
-        <tbody>
-          {% for b in bookings %}
-          <tr class="border-b hover:bg-slate-50 transition">
-            <td class="px-6 py-6">
-              <div class="text-slate-800 font-semibold text-base">
-                {{ b.model }}
-              </div>
-            </td>
-
-            <td class="px-6 py-6 text-slate-700 font-medium">
-              {{ b.pickup_date }}
-            </td>
-
-            <td class="px-6 py-6 text-slate-700 font-medium">
-              {{ b.drop_date }}
-            </td>
-
-            <td class="px-6 py-6">
-              <div class="text-cyan-500 text-xl font-bold">
-                ₹{{ b.total_price }}
-              </div>
-            </td>
-
-            <td class="px-6 py-6 text-center">
-              {% if b.status|lower|trim == 'confirmed' %}
-              <span class="status-badge status-confirmed">Confirmed</span>
-              {% elif b.status|lower|trim == 'pending' %}
-              <span class="status-badge status-pending">Pending</span>
-              {% elif b.status|lower|trim == 'rejected' %}
-              <span class="status-badge status-cancelled">Rejected</span>
-              {% else %}
-              <span class="status-badge bg-gray-200 text-gray-700">
-                {{ b.status }}
-              </span>
-              {% endif %}
-            </td>
-            <td class="px-6 py-6 text-center">
-              {% if b.status|lower|trim == 'pending' %}
-              <form method="post" action="{{ url_for('cancel_booking', booking_id=b.id) }}"
-                onsubmit="return confirm('Are you sure you want to cancel this booking?');">
-                <button class="bg-red-500 hover:bg-red-600 text-white px-4 py-2 rounded-lg
-               font-semibold text-sm transition">
-                  Cancel
-                </button>
-              </form>
-              {% else %}
-              <span class="text-gray-400 text-sm">—</span>
-              {% endif %}
-            </td>
-
-          </tr>
-          {% endfor %}
-        </tbody>
-      </table>
+{% block content %}
+<div class="mx-auto max-w-5xl px-4 py-8 sm:px-6 lg:px-8">
+  <div class="flex flex-wrap items-end justify-between gap-4">
+    <div>
+      <h1 class="text-2xl font-bold tracking-tight sm:text-3xl">My bookings</h1>
+      <p class="mt-1 text-slate-500">Track, pay for and manage your trips.</p>
     </div>
+    <a href="{{ url_for('dashboard') }}" class="btn-primary">{{ icon('plus', 'w-4 h-4') }} New booking</a>
+  </div>
 
-    {% else %}
+  {% if bookings %}
+    {% set upcoming = bookings | rejectattr('is_past') | selectattr('status', 'in', ['Pending', 'Confirmed']) | list | reverse | list %}
+    {% set past = bookings | reject('in', upcoming) | list %}
+    {% set spent = bookings | selectattr('status', 'equalto', 'Confirmed') | sum(attribute='total_price') %}
+    {% set to_pay = bookings | selectattr('status', 'equalto', 'Pending') | list %}
 
-    <!-- Empty state -->
-    <div class="bg-white rounded-xl p-16 text-center shadow">
-      <div class="text-6xl mb-4">📋</div>
-      <h3 class="text-slate-800 text-2xl font-semibold mb-2">No Bookings Yet</h3>
-      <p class="text-slate-500 mb-6">
-        Start exploring our cars and make your first booking!
-      </p>
-      <a href="/dashboard" class="bg-cyan-500 text-white px-8 py-3 rounded-lg font-semibold hover:bg-cyan-600">
-        Browse Cars
-      </a>
+    <dl class="mt-8 grid grid-cols-2 gap-3 sm:grid-cols-4">
+      {% for label, value in [('Total trips', bookings|length), ('Upcoming', upcoming|length), ('Awaiting payment', to_pay|length), ('Total spent', '₹' ~ '{:,}'.format(spent))] %}
+      <div class="card p-4"><dt class="text-xs font-medium text-slate-500">{{ label }}</dt><dd class="mt-1 text-xl font-bold">{{ value }}</dd></div>
+      {% endfor %}
+    </dl>
+
+    {% if to_pay %}
+    <div class="mt-6 flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
+      {{ icon('clock', 'w-5 h-5 shrink-0') }}
+      <p>You have {{ to_pay|length }} booking{{ 's' if to_pay|length != 1 }} awaiting payment. Pay to confirm, or cancel to release the car.</p>
     </div>
-
     {% endif %}
 
-  </main>
+    <section class="mt-10">
+      <h2 class="text-lg font-semibold">Upcoming &amp; active</h2>
+      <div class="mt-4 space-y-3">
+        {% for b in upcoming %}{{ booking_card(b) }}{% else %}
+        <p class="card p-6 text-center text-sm text-slate-500">No upcoming trips. <a href="{{ url_for('dashboard') }}" class="font-semibold text-brand-600">Find a car →</a></p>
+        {% endfor %}
+      </div>
+    </section>
 
-</body>
+    {% if past %}
+    <section class="mt-10">
+      <h2 class="text-lg font-semibold">Past &amp; closed</h2>
+      <div class="mt-4 space-y-3 opacity-90">
+        {% for b in past %}{{ booking_card(b) }}{% endfor %}
+      </div>
+    </section>
+    {% endif %}
 
-</html>
+  {% else %}
+  <div class="card mt-8 flex flex-col items-center px-6 py-16 text-center">
+    <div class="grid h-14 w-14 place-items-center rounded-2xl bg-brand-50 text-brand-600">{{ icon('calendar', 'w-7 h-7') }}</div>
+    <h2 class="mt-4 text-lg font-semibold">No bookings yet</h2>
+    <p class="mt-1 max-w-sm text-sm text-slate-500">When you book a car it will show up here with its status and payment details.</p>
+    <a href="{{ url_for('dashboard') }}" class="btn-primary mt-6">Browse cars</a>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}
