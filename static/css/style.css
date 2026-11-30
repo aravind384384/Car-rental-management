@@ -1,153 +1,34 @@
-/* =========================
-   GLOBAL STYLES
-========================= */
+/* Small custom styles that complement Tailwind (see templates/base.html). */
 
-body {
-    background-color: #f4f6f9;
-    font-family: 'Segoe UI', Tahoma, sans-serif;
+/* Toast notifications */
+.toast { animation: toast-in .25s ease-out both; }
+.toast-out { animation: toast-out .3s ease-in both; }
+@keyframes toast-in { from { opacity: 0; transform: translateY(-8px) scale(.98); } to { opacity: 1; transform: none; } }
+@keyframes toast-out { to { opacity: 0; transform: translateX(16px); } }
+
+/* Gentle entrance for main cards */
+.fade-up { animation: fade-up .45s ease-out both; }
+@keyframes fade-up { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+
+/* Car image zoom on hover */
+.car-card img { transition: transform .5s cubic-bezier(.2, .7, .2, 1); }
+.car-card:hover img { transform: scale(1.05); }
+
+/* Hero background */
+.hero-bg {
+  background:
+    radial-gradient(60rem 30rem at 85% -10%, rgba(59, 108, 246, .35), transparent 60%),
+    radial-gradient(40rem 24rem at -10% 110%, rgba(14, 165, 233, .25), transparent 60%),
+    #0b1226;
+}
+.grid-pattern {
+  background-image:
+    linear-gradient(rgba(255, 255, 255, .04) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, .04) 1px, transparent 1px);
+  background-size: 40px 40px;
 }
 
-h1, h2, h3, h4 {
-    font-weight: 600;
-}
-
-a {
-    text-decoration: none;
-}
-
-/* =========================
-   NAVBAR
-========================= */
-
-.navbar {
-    box-shadow: 0 2px 10px rgba(0,0,0,0.15);
-}
-
-.navbar-brand {
-    font-size: 1.5rem;
-    font-weight: bold;
-}
-
-/* =========================
-   FORMS
-========================= */
-
-form {
-    background: #fff;
-    padding: 25px;
-    border-radius: 8px;
-    box-shadow: 0 4px 15px rgba(0,0,0,0.1);
-}
-
-.form-control {
-    border-radius: 6px;
-}
-
-.form-control:focus {
-    box-shadow: none;
-    border-color: #0d6efd;
-}
-
-/* =========================
-   BUTTONS
-========================= */
-
-.btn {
-    border-radius: 6px;
-    font-weight: 500;
-}
-
-.btn-primary {
-    background: linear-gradient(45deg, #007bff, #0056b3);
-    border: none;
-}
-
-.btn-success {
-    background: linear-gradient(45deg, #28a745, #1e7e34);
-    border: none;
-}
-
-.btn-danger {
-    background: linear-gradient(45deg, #dc3545, #a71d2a);
-    border: none;
-}
-
-.btn-warning {
-    background: linear-gradient(45deg, #ffc107, #d39e00);
-    border: none;
-}
-
-/* =========================
-   CAR CARDS
-========================= */
-
-.card {
-    border-radius: 10px;
-    box-shadow: 0 6px 20px rgba(0,0,0,0.12);
-    transition: transform 0.3s;
-}
-
-.card:hover {
-    transform: translateY(-6px);
-}
-
-.card img {
-    height: 200px;
-    object-fit: cover;
-}
-
-/* =========================
-   TABLES
-========================= */
-
-.table {
-    background: #fff;
-    border-radius: 6px;
-    overflow: hidden;
-}
-
-.table th {
-    background: #343a40;
-    color: #fff;
-}
-
-.table td, .table th {
-    text-align: center;
-    vertical-align: middle;
-}
-
-/* =========================
-   DASHBOARD CARDS
-========================= */
-
-.alert {
-    border-radius: 10px;
-    font-size: 1.2rem;
-    text-align: center;
-}
-
-/* =========================
-   FOOTER (OPTIONAL)
-========================= */
-
-.footer {
-    background: #212529;
-    color: #fff;
-    padding: 10px;
-    text-align: center;
-    margin-top: 40px;
-}
-
-/* =========================
-   RESPONSIVE
-========================= */
-
-@media (max-width: 768px) {
-    .card img {
-        height: 160px;
-    }
-
-    form {
-        padding: 20px;
-    }
+/* Respect reduced-motion preferences */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
 }

@@ -64,11 +64,28 @@ def enforce_active_account():
         return redirect(url_for('login'))
 @app.route('/')
 def index():
-    if session.get('role') == 'admin':
-        return redirect(url_for('admin_dashboard'))
-    if 'user_id' in session:
-        return redirect(url_for('dashboard'))
-    return render_template('index.html')
+    cur = get_cursor()
+    cur.execute("""SELECT id, brand, model, car_type, fuel_type, price_per_day, image
+                   FROM cars WHERE available = 1 AND car_count > 0
+                   ORDER BY price_per_day LIMIT 3""")
+    return render_template('index.html', featured=cur.fetchall(), today=date.today())
+
+
+@app.context_processor
+def inject_globals():
+    return {'now_year': date.today().year}
+
+
+@app.errorhandler(404)
+def not_found(e):
+    return render_template('error.html', code=404, title="Page not found",
+                           message="The page you're looking for doesn't exist or has moved."), 404
+
+
+@app.errorhandler(500)
+def server_error(e):
+    return render_template('error.html', code=500, title="Something went wrong",
+                           message="An unexpected error occurred. Please try again in a moment."), 500
 
 
 def send_otp_email(email, name, otp):
@@ -181,7 +198,7 @@ def login():
             return render_template('login.html')
         cur = get_cursor()
         cur.execute(
-            "SELECT id, password, role, is_blocked FROM users WHERE email=%s",
+            "SELECT id, name, password, role, is_blocked FROM users WHERE email=%s",
             (email,)
         )
         user = cur.fetchone()
@@ -199,6 +216,7 @@ def login():
         session.clear()
         session['user_id'] = user['id']
         session['role'] = user['role']
+        session['name'] = user['name']
         if user['role'] == 'admin':
             return redirect(url_for('admin_dashboard'))
         next_url = request.args.get('next')
@@ -432,6 +450,7 @@ def update_username():
         (new_username, session['user_id'])
     )
     get_db().commit()
+    session['name'] = new_username
     return {"success": True, "username": new_username}
 @app.route('/change_password', methods=['POST'])
 @login_required

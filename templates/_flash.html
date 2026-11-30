@@ -1,0 +1,26 @@
+{% from '_icons.html' import icon %}
+{% with messages = get_flashed_messages(with_categories=true) %}
+{% if messages %}
+<div id="toasts" class="fixed top-20 right-4 left-4 sm:left-auto z-[60] flex flex-col gap-3 sm:w-96" aria-live="polite">
+  {% for category, message in messages %}
+  {% set kind = category if category in ('success', 'error', 'info') else 'info' %}
+  <div class="toast flex items-start gap-3 rounded-xl border bg-white p-4 shadow-lg shadow-slate-900/5
+              {{ {'success': 'border-emerald-200', 'error': 'border-rose-200', 'info': 'border-sky-200'}[kind] }}"
+       role="{{ 'alert' if kind == 'error' else 'status' }}">
+    <span class="{{ {'success': 'text-emerald-600', 'error': 'text-rose-600', 'info': 'text-sky-600'}[kind] }}">
+      {{ icon({'success': 'check', 'error': 'alert', 'info': 'info'}[kind], 'w-5 h-5') }}
+    </span>
+    <p class="flex-1 text-sm text-slate-700">{{ message }}</p>
+    <button type="button" class="text-slate-400 hover:text-slate-600" onclick="this.closest('.toast').remove()" aria-label="Dismiss">
+      {{ icon('x', 'w-4 h-4') }}
+    </button>
+  </div>
+  {% endfor %}
+</div>
+<script>
+  setTimeout(() => document.querySelectorAll('#toasts .toast').forEach((t, i) =>
+    setTimeout(() => { t.classList.add('toast-out'); setTimeout(() => t.remove(), 300); }, i * 150)
+  ), 5000);
+</script>
+{% endif %}
+{% endwith %}

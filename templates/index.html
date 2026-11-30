@@ -1,50 +1,121 @@
-<!doctype html>
-<html lang="en" class="h-full">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Welcome</title>
+{% extends 'base.html' %}
+{% block title %}Rent a car in minutes{% endblock %}
 
-  <!-- Tailwind -->
-  <script src="https://cdn.tailwindcss.com"></script>
-
-  <style>
-    body {
-      background-color: #0f172a;
-      color: #f1f5f9;
-    }
-  </style>
-</head>
-
-<body class="h-full flex items-center justify-center">
-
-  <div class="bg-slate-800 p-12 rounded-2xl shadow-xl w-full max-w-md">
-    
-    <h1 class="text-3xl font-bold text-center mb-4">
-      Welcome
-    </h1>
-
-    <p class="text-center text-slate-300 mb-8">
-      Get started by creating an account or signing in
-    </p>
-
-    <div class="flex flex-col gap-4">
-      
-      <!-- Register -->
-      <a href="{{ url_for('register') }}"
-         class="bg-blue-500 hover:bg-blue-600 transition text-center py-4 rounded-xl font-semibold">
-        Register
-      </a>
-
-      <!-- Login -->
-      <a href="{{ url_for('login') }}"
-         class="bg-violet-500 hover:bg-violet-600 transition text-center py-4 rounded-xl font-semibold">
-        Login
-      </a>
-
+{% block content %}
+<!-- Hero -->
+<section class="hero-bg relative overflow-hidden text-white">
+  <div class="grid-pattern absolute inset-0"></div>
+  <div class="relative mx-auto grid max-w-7xl gap-12 px-4 py-20 sm:px-6 lg:grid-cols-2 lg:items-center lg:px-8 lg:py-28">
+    <div class="fade-up">
+      <span class="inline-flex items-center gap-2 rounded-full bg-white/10 px-3 py-1 text-xs font-medium text-sky-200 ring-1 ring-white/15">
+        {{ icon('bolt', 'w-3.5 h-3.5') }} Instant confirmation · No hidden fees
+      </span>
+      <h1 class="mt-6 text-4xl font-extrabold tracking-tight sm:text-5xl lg:text-6xl">
+        The right car,<br><span class="bg-gradient-to-r from-sky-300 to-brand-300 bg-clip-text text-transparent">right when you need it.</span>
+      </h1>
+      <p class="mt-6 max-w-xl text-lg text-slate-300">
+        Hatchbacks for the city, SUVs for the weekend, MPVs for the whole family.
+        Pick your dates, choose a car and pay securely in under two minutes.
+      </p>
+      <div class="mt-8 flex flex-wrap items-center gap-6 text-sm text-slate-300">
+        <span class="inline-flex items-center gap-2">{{ icon('shield', 'w-5 h-5 text-sky-300') }} Verified accounts</span>
+        <span class="inline-flex items-center gap-2">{{ icon('calendar', 'w-5 h-5 text-sky-300') }} Free cancellation before payment</span>
+      </div>
     </div>
 
+    <!-- Search card -->
+    <form action="{{ url_for('dashboard') }}" method="get"
+          class="fade-up rounded-2xl bg-white p-6 text-slate-900 shadow-2xl shadow-brand-950/40 sm:p-8" style="animation-delay:.1s">
+      <h2 class="text-lg font-semibold">Find an available car</h2>
+      <p class="mt-1 text-sm text-slate-500">We'll only show cars that are free for your dates.</p>
+      <div class="mt-6 grid gap-4 sm:grid-cols-2">
+        <div>
+          <label for="pickup" class="label">Pickup date</label>
+          <input id="pickup" type="date" name="pickup" class="input" min="{{ today.isoformat() }}" required>
+        </div>
+        <div>
+          <label for="drop" class="label">Return date</label>
+          <input id="drop" type="date" name="drop" class="input" min="{{ today.isoformat() }}" required>
+        </div>
+        <div class="sm:col-span-2">
+          <label for="type" class="label">Car type</label>
+          <select id="type" name="type" class="input">
+            <option value="">Any type</option>
+            {% for t in ['Hatchback', 'Sedan', 'SUV', 'MPV'] %}<option>{{ t }}</option>{% endfor %}
+          </select>
+        </div>
+      </div>
+      <button class="btn-primary mt-6 w-full py-3 text-base">{{ icon('search', 'w-5 h-5') }} Search cars</button>
+      {% if not session.user_id %}
+      <p class="mt-4 text-center text-sm text-slate-500">
+        New here? <a href="{{ url_for('register') }}" class="font-semibold text-brand-600 hover:text-brand-700">Create a free account</a>
+      </p>
+      {% endif %}
+    </form>
   </div>
+</section>
 
-</body>
-</html>
+<!-- Featured cars -->
+{% if featured %}
+<section class="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8">
+  <div class="flex items-end justify-between gap-4">
+    <div>
+      <h2 class="text-2xl font-bold tracking-tight sm:text-3xl">Popular picks</h2>
+      <p class="mt-1 text-slate-500">Great value cars available today.</p>
+    </div>
+    <a href="{{ url_for('dashboard') }}" class="hidden items-center gap-1 text-sm font-semibold text-brand-600 hover:text-brand-700 sm:inline-flex">
+      View all cars {{ icon('arrow-right', 'w-4 h-4') }}
+    </a>
+  </div>
+  <div class="mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+    {% for car in featured %}
+    <a href="{{ url_for('car_details', car_id=car.id) }}" class="car-card card group overflow-hidden transition hover:-translate-y-1 hover:shadow-lg">
+      <div class="aspect-[16/10] overflow-hidden bg-slate-100">
+        <img src="{{ url_for('static', filename=car.image) }}" alt="{{ car.brand }} {{ car.model }}" class="h-full w-full object-cover" loading="lazy">
+      </div>
+      <div class="flex items-center justify-between p-5">
+        <div>
+          <p class="text-xs font-medium uppercase tracking-wide text-slate-500">{{ car.car_type }} · {{ car.fuel_type }}</p>
+          <h3 class="mt-1 font-semibold">{{ car.brand }} {{ car.model }}</h3>
+        </div>
+        <p class="text-right"><span class="text-lg font-bold">₹{{ '{:,}'.format(car.price_per_day) }}</span><span class="block text-xs text-slate-500">per day</span></p>
+      </div>
+    </a>
+    {% endfor %}
+  </div>
+</section>
+{% endif %}
+
+<!-- How it works -->
+<section class="border-y border-slate-200 bg-white">
+  <div class="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8">
+    <h2 class="text-center text-2xl font-bold tracking-tight sm:text-3xl">How it works</h2>
+    <div class="mt-10 grid gap-8 sm:grid-cols-3">
+      {% for step in [
+        ('search', 'Pick your dates', 'Search by date, type, fuel and budget. Only cars free for your trip are shown.'),
+        ('rupee', 'Pay securely', 'Scan the PhonePe QR to pay. Your booking is confirmed instantly.'),
+        ('pin', 'Pick up & drive', 'Collect your car on the pickup date and return it when you are done.'),
+      ] %}
+      <div class="text-center">
+        <div class="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-brand-50 text-brand-600">{{ icon(step[0], 'w-6 h-6') }}</div>
+        <h3 class="mt-4 font-semibold">{{ loop.index }}. {{ step[1] }}</h3>
+        <p class="mt-2 text-sm text-slate-500">{{ step[2] }}</p>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  // Keep return date after pickup date.
+  const p = document.getElementById('pickup'), d = document.getElementById('drop');
+  p.addEventListener('change', () => {
+    if (!p.value) return;
+    const next = new Date(p.value); next.setDate(next.getDate() + 1);
+    d.min = next.toISOString().slice(0, 10);
+    if (!d.value || d.value <= p.value) d.value = d.min;
+  });
+</script>
+{% endblock %}
