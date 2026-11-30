@@ -1,154 +1,154 @@
-<!doctype html>
-<html lang="en">
+{% extends 'base.html' %}
+{% block title %}Browse cars{% endblock %}
 
-<head>
-    <meta charset="UTF-8">
-    <title>Car Rental Dashboard</title>
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+{% macro select(name, label, choices, current, suffix='') -%}
+<div>
+  <label for="f-{{ name }}" class="label">{{ label }}</label>
+  <select id="f-{{ name }}" name="{{ name }}" class="input">
+    <option value="">Any</option>
+    {% for value, text in choices %}
+    <option value="{{ value }}" {{ 'selected' if current == value|string }}>{{ text }}{{ suffix }}</option>
+    {% endfor %}
+  </select>
+</div>
+{%- endmacro %}
 
-    <!-- Tailwind -->
-    <script src="https://cdn.tailwindcss.com"></script>
+{% block content %}
+<!-- Header / search -->
+<section class="border-b border-slate-200 bg-white">
+  <div class="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
+    <h1 class="text-2xl font-bold tracking-tight sm:text-3xl">Find your ride</h1>
+    <p class="mt-1 text-slate-500">
+      {% if dated_search %}
+        Showing cars free from <span class="font-semibold text-slate-700">{{ pickup.strftime('%d %b') }}</span>
+        to <span class="font-semibold text-slate-700">{{ drop.strftime('%d %b %Y') }}</span>
+        ({{ (drop - pickup).days }} day{{ 's' if (drop - pickup).days != 1 }}).
+      {% else %}
+        Add your trip dates to see only cars that are free.
+      {% endif %}
+    </p>
 
-    <style>
-        body {
-            background-color: #f0f9ff;
-        }
-    </style>
-</head>
+    <form method="get" id="search-form" class="mt-6 grid gap-3 rounded-2xl bg-slate-50 p-3 ring-1 ring-slate-200 sm:grid-cols-2 lg:grid-cols-[1.4fr_1fr_1fr_auto]">
+      <div class="relative">
+        <span class="pointer-events-none absolute inset-y-0 left-3 flex items-center text-slate-400">{{ icon('search', 'w-4 h-4') }}</span>
+        <input type="search" name="q" value="{{ filters.q }}" placeholder="Search brand or model" class="input pl-10" aria-label="Search brand or model">
+      </div>
+      <input type="date" name="pickup" id="pickup" value="{{ filters.pickup }}" min="{{ pickup.isoformat() if not dated_search else '' }}" class="input" aria-label="Pickup date" title="Pickup date">
+      <input type="date" name="drop" id="drop" value="{{ filters.drop }}" class="input" aria-label="Return date" title="Return date">
+      <button class="btn-primary">{{ icon('search', 'w-4 h-4') }} Search</button>
+      {# Keep sidebar filters when using the top search #}
+      {% for k in ('type', 'fuel', 'seats', 'price', 'sort') %}{% if filters[k] %}<input type="hidden" name="{{ k }}" value="{{ filters[k] }}">{% endif %}{% endfor %}
+    </form>
+  </div>
+</section>
 
-<body>
-
-    <!-- NAVBAR -->
-    <nav class="bg-blue-900 text-white px-8 py-4 shadow sticky top-0 z-50">
-        <div class="max-w-7xl mx-auto flex justify-between items-center">
-            <h1 class="text-2xl font-bold">Car-Rental</h1>
-
-            <div class="flex items-center gap-6">
-                <a href="{{ url_for('my_bookings') }}" class="hover:opacity-80 transition">
-                    My Bookings
-                </a>
-                <a href="{{ url_for('profile') }}" class="btn btn-info">Profile</a>
-                <a href="{{ url_for('logout') }}" class="border border-white/30 px-5 py-2 rounded-lg
-                      hover:bg-white/20 transition font-semibold text-sm">
-                    Logout
-                </a>
-            </div>
+<div class="mx-auto grid max-w-7xl gap-8 px-4 py-8 sm:px-6 lg:grid-cols-[260px_1fr] lg:px-8">
+  <!-- Filters -->
+  <aside>
+    <details class="group card p-5 lg:sticky lg:top-24" {{ 'open' if filters.type or filters.fuel or filters.seats or filters.price }} id="filters">
+      <summary class="flex cursor-pointer list-none items-center justify-between font-semibold lg:pointer-events-none">
+        <span class="inline-flex items-center gap-2">{{ icon('filter', 'w-4 h-4') }} Filters</span>
+        <span class="text-xs text-slate-400 group-open:hidden lg:hidden">Show</span>
+      </summary>
+      <form method="get" class="mt-5 space-y-4">
+        {% for k in ('q', 'pickup', 'drop', 'sort') %}{% if filters[k] %}<input type="hidden" name="{{ k }}" value="{{ filters[k] }}">{% endif %}{% endfor %}
+        {{ select('type', 'Car type', options.types|map('string')|zip_self, filters.type) }}
+        {{ select('fuel', 'Fuel', options.fuels|map('string')|zip_self, filters.fuel) }}
+        {{ select('seats', 'Seats', options.seats|map('string')|zip_self, filters.seats, ' seats') }}
+        {{ select('price', 'Max price / day', [('2000','₹2,000'),('3000','₹3,000'),('4000','₹4,000'),('5000','₹5,000'),('6000','₹6,000')], filters.price) }}
+        <div class="flex gap-2 pt-2">
+          <button class="btn-primary flex-1">Apply</button>
+          <a href="{{ url_for('dashboard') }}" class="btn-secondary">Reset</a>
         </div>
-    </nav>
+      </form>
+    </details>
+  </aside>
 
-    <!-- MAIN CONTENT -->
-    <div class="max-w-7xl mx-auto px-8 py-12">
-
-        <div class="text-center mb-12">
-            <h2 class="text-3xl font-bold text-slate-800 mb-2">
-                Available Cars
-            </h2>
-            <p class="text-slate-500 text-lg">
-                Choose your perfect ride
-            </p>
-        </div>
-        <!-- FILTERS -->
-        <form method="get" class="bg-white p-6 rounded-xl shadow mb-10">
-            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-
-                <!-- Car Type -->
-                <select name="type" class="border rounded-lg px-4 py-2">
-                    <option value="">Car Type</option>
-                    <option value="SUV">SUV</option>
-                    <option value="Sedan">Sedan</option>
-                    <option value="Hatchback">Hatchback</option>
-                    <option value="MPV">MPV</option>
-                </select>
-
-                <!-- Fuel Type -->
-                <select name="fuel" class="border rounded-lg px-4 py-2">
-                    <option value="">Fuel Type</option>
-                    <option value="Petrol">Petrol</option>
-                    <option value="Diesel">Diesel</option>
-                    <option value="Hybrid">Hybrid</option>
-                    <option value="Electric">Electric</option>
-                </select>
-
-                <!-- Seating Capacity -->
-                <select name="seats" class="border rounded-lg px-4 py-2">
-                    <option value="">Seating</option>
-                    <option value="5">5 Seater</option>
-                    <option value="7">7 Seater</option>
-                    <option value="8">8 Seater</option>
-                </select>
-
-                <!-- Max Price -->
-                <select name="price" class="border rounded-lg px-4 py-2">
-                    <option value="">Max Price / Day</option>
-                    <option value="2000">Below ₹2000</option>
-                    <option value="3000">Below ₹3000</option>
-                    <option value="4000">Below ₹4000</option>
-                    <option value="5000">Below ₹5000</option>
-                    <option value="6000">Below ₹6000</option>
-                </select>
-
-            </div>
-
-            <div class="mt-6 text-center">
-                <button class="bg-blue-900 text-white px-8 py-2 rounded-lg font-semibold hover:bg-blue-800">
-                    Apply Filters
-                </button>
-                <a href="{{ url_for('dashboard') }}" class="inline-block mt-6 px-6 py-2 border border-blue-900
-          text-blue-900 rounded-lg font-semibold hover:bg-blue-50">
-                    Clear Filters
-                </a>
-
-            </div>
+  <!-- Results -->
+  <section>
+    <div class="mb-5 flex flex-wrap items-center justify-between gap-3">
+      <p class="text-sm text-slate-500"><span class="font-semibold text-slate-900">{{ cars|length }}</span> car{{ 's' if cars|length != 1 }} found</p>
+      <div class="flex flex-wrap items-center gap-2">
+        {% set chip_labels = {'q': 'Search', 'type': 'Type', 'fuel': 'Fuel', 'seats': 'Seats', 'price': 'Max ₹'} %}
+        {% for k, lbl in chip_labels.items() if filters[k] %}
+          {% set args = {} %}{% for kk, vv in filters.items() if vv and kk != k %}{% set _ = args.update({kk: vv}) %}{% endfor %}
+          <a href="{{ url_for('dashboard', **args) }}" class="inline-flex items-center gap-1 rounded-full bg-brand-50 px-2.5 py-1 text-xs font-medium text-brand-700 hover:bg-brand-100">
+            {{ lbl }}: {{ filters[k] }} {{ icon('x', 'w-3 h-3') }}
+          </a>
+        {% endfor %}
+        <form method="get">
+          {% for k, v in filters.items() if v and k != 'sort' %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
+          <label for="sort" class="sr-only">Sort by</label>
+          <select id="sort" name="sort" class="input py-1.5 text-xs" onchange="this.form.submit()">
+            <option value="price_asc" {{ 'selected' if filters.sort in ('', 'price_asc') }}>Price: low to high</option>
+            <option value="price_desc" {{ 'selected' if filters.sort == 'price_desc' }}>Price: high to low</option>
+            <option value="name" {{ 'selected' if filters.sort == 'name' }}>Name A–Z</option>
+          </select>
         </form>
-
-
-        <!-- CARS GRID -->
-        {% if cars %}
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-8">
-
-            {% for car in cars %}
-            <div class="bg-white rounded-xl shadow-md hover:shadow-xl
-                transition-all duration-200 hover:-translate-y-1">
-
-                 <img src="{{ url_for('static', filename=car.image) }}"
-         class="img-fluid h-48 w-full object-cover rounded-t-xl">
-
-
-                <div class="p-6">
-
-                    <h3 class="text-xl font-bold text-slate-800 mb-2">
-                        {{ car.brand }} {{ car.model }}
-                    </h3>
-
-                    <p class="text-slate-600 mb-4">
-                        ₹{{ car.price_per_day }} / day
-                    </p>
-
-                    <a href="{{ url_for('car_details', car_id=car.id) }}" class="block text-center bg-cyan-500 text-white
-                      py-3 rounded-lg font-semibold
-                      hover:bg-cyan-600 transition">
-                        View
-                    </a>
-                </div>
-            </div>
-            {% endfor %}
-
-        </div>
-
-        {% else %}
-        <!-- NO CARS FOUND -->
-        <div class="text-center py-20">
-            <h3 class="text-2xl font-semibold text-slate-700 mb-2">
-                🚗 No cars found
-            </h3>
-            <p class="text-slate-500 text-lg">
-                Try adjusting your filters
-            </p>
-        </div>
-        {% endif %}
-
+      </div>
     </div>
 
-</body>
+    {% if cars %}
+    <div class="grid gap-6 sm:grid-cols-2 xl:grid-cols-3">
+      {% for car in cars %}
+      {% set detail_url = url_for('car_details', car_id=car.id, pickup=filters.pickup or None, drop=filters.drop or None) %}
+      <article class="car-card card fade-up group flex flex-col overflow-hidden transition hover:-translate-y-1 hover:shadow-lg" style="animation-delay: {{ loop.index0 * 40 }}ms">
+        <a href="{{ detail_url }}" class="relative block aspect-[16/10] overflow-hidden bg-slate-100">
+          <img src="{{ url_for('static', filename=car.image) }}" alt="{{ car.brand }} {{ car.model }}" class="h-full w-full object-cover" loading="lazy">
+          <span class="absolute left-3 top-3 rounded-full bg-white/90 px-2.5 py-1 text-xs font-semibold text-slate-700 shadow-sm backdrop-blur">{{ car.car_type }}</span>
+          {% if car.free_units <= 0 %}
+            <span class="absolute right-3 top-3 rounded-full bg-slate-900/80 px-2.5 py-1 text-xs font-semibold text-white">Booked today</span>
+          {% elif car.free_units == 1 %}
+            <span class="absolute right-3 top-3 rounded-full bg-amber-500 px-2.5 py-1 text-xs font-semibold text-white">Only 1 left</span>
+          {% endif %}
+        </a>
+        <div class="flex flex-1 flex-col p-5">
+          <h2 class="font-semibold"><a href="{{ detail_url }}" class="hover:text-brand-700">{{ car.brand }} {{ car.model }}</a></h2>
+          <div class="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-sm text-slate-500">
+            <span class="inline-flex items-center gap-1.5">{{ icon('users', 'w-4 h-4') }} {{ car.seats }} seats</span>
+            <span class="inline-flex items-center gap-1.5">{{ icon('bolt' if car.fuel_type == 'Electric' else 'fuel', 'w-4 h-4') }} {{ car.fuel_type }}</span>
+          </div>
+          <div class="mt-5 flex items-end justify-between border-t border-slate-100 pt-4">
+            <p><span class="text-xl font-bold">₹{{ '{:,}'.format(car.price_per_day) }}</span><span class="text-sm text-slate-500"> / day</span></p>
+            <a href="{{ detail_url }}" class="btn-primary btn-sm">{{ 'Book now' if car.free_units > 0 else 'Other dates' }}</a>
+          </div>
+        </div>
+      </article>
+      {% endfor %}
+    </div>
+    {% else %}
+    <div class="card flex flex-col items-center px-6 py-16 text-center">
+      <div class="grid h-14 w-14 place-items-center rounded-2xl bg-slate-100 text-slate-400">{{ car_logo('w-7 h-7') }}</div>
+      <h2 class="mt-4 text-lg font-semibold">No cars match your search</h2>
+      <p class="mt-1 max-w-sm text-sm text-slate-500">
+        {% if dated_search %}Everything matching is booked for those dates. Try shifting your trip or removing a filter.{% else %}Try removing a filter or searching for something else.{% endif %}
+      </p>
+      <a href="{{ url_for('dashboard') }}" class="btn-secondary mt-6">Clear all filters</a>
+    </div>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}
 
-</html>
+{% block scripts %}
+<script>
+  const p = document.getElementById('pickup'), d = document.getElementById('drop');
+  const today = new Date().toISOString().slice(0, 10);
+  p.min = today;
+  const syncDrop = () => {
+    if (!p.value) { d.min = today; return; }
+    const n = new Date(p.value); n.setDate(n.getDate() + 1);
+    d.min = n.toISOString().slice(0, 10);
+    if (d.value && d.value <= p.value) d.value = d.min;
+  };
+  p.addEventListener('change', () => { syncDrop(); if (!d.value) d.value = d.min; });
+  syncDrop();
+  // Pickup and drop only make sense together.
+  document.getElementById('search-form').addEventListener('submit', e => {
+    if (!!p.value !== !!d.value) { e.preventDefault(); (p.value ? d : p).focus(); (p.value ? d : p).reportValidity?.(); }
+  });
+  // Filters always open on desktop.
+  const f = document.getElementById('filters');
+  if (window.matchMedia('(min-width: 1024px)').matches) f.open = true;
+</script>
+{% endblock %}

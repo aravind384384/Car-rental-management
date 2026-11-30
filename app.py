@@ -71,6 +71,12 @@ def index():
     return render_template('index.html', featured=cur.fetchall(), today=date.today())
 
 
+@app.template_filter('zip_self')
+def zip_self(values):
+    """['SUV', 'MPV'] -> [('SUV', 'SUV'), ('MPV', 'MPV')] for <select> options."""
+    return [(v, v) for v in values]
+
+
 @app.context_processor
 def inject_globals():
     return {'now_year': date.today().year}
