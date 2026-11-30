@@ -443,13 +443,22 @@ def profile():
         (session['user_id'],)
     )
     user = cur.fetchone()
-    return render_template('profile.html', user=user)
+    cur.execute("""
+        SELECT COUNT(*) AS trips,
+               COALESCE(SUM(status = 'Confirmed' AND drop_date > CURDATE()), 0) AS upcoming,
+               COALESCE(SUM(CASE WHEN status = 'Confirmed' THEN total_price END), 0) AS spent
+        FROM bookings WHERE user_id = %s AND status <> 'Cancelled'
+    """, (session['user_id'],))
+    stats = cur.fetchone()
+    stats = {k: int(v or 0) for k, v in stats.items()}
+    return render_template('profile.html', user=user, stats=stats)
 @app.route('/update_username', methods=['POST'])
 @login_required
 def update_username():
-    new_username = request.json.get('username')
-    if not new_username or len(new_username) < 3:
-        return {"success": False, "message": "Username must be at least 3 characters"}
+    data = request.get_json(silent=True) or {}
+    new_username = str(data.get('username') or '').strip()
+    if not 3 <= len(new_username) <= 50:
+        return {"success": False, "message": "Name must be between 3 and 50 characters"}, 400
     cur = get_cursor()
     cur.execute(
         "UPDATE users SET name=%s WHERE id=%s",
@@ -461,12 +470,12 @@ def update_username():
 @app.route('/change_password', methods=['POST'])
 @login_required
 def change_password():
-    data = request.json
+    data = request.get_json(silent=True) or {}
     current = data.get('current')
     new = data.get('new')
     confirm = data.get('confirm')
     if new != confirm:
-        return {"success": False, "message": "Passwords do not match"}
+        return {"success": False, "message": "New passwords don't match"}
     problem = password_problem(new)
     if problem:
         return {"success": False, "message": problem}
