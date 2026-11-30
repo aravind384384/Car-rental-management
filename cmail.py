@@ -1,31 +1,22 @@
-import os
 import smtplib
 from email.message import EmailMessage
 
+import config
+
 
 def send_mail(to, subject, body):
-    """Send an email through Gmail SMTP using credentials from the environment."""
-    sender = os.environ.get("MAIL_USERNAME")
-    app_password = os.environ.get("MAIL_APP_PASSWORD")
-    if not sender or not app_password:
-        # Dev fallback: print the mail instead of sending it
-        print(f"[mail disabled] To: {to} | {subject} | {body}")
-        return
+    """Send a plain-text email via Gmail SMTP. Returns True on success."""
     try:
-        # SMTP_SSL already handles the secure connection
-        server = smtplib.SMTP_SSL('smtp.gmail.com', 465)
-        server.login(sender, app_password)
-
         msg = EmailMessage()
-        msg["From"] = sender
+        msg["From"] = config.MAIL_USER
         msg["To"] = to
         msg["Subject"] = subject
         msg.set_content(body)
 
-        server.send_message(msg)
-        server.quit()
-
-        print("Mail sent successfully")
-
+        with smtplib.SMTP_SSL('smtp.gmail.com', 465, timeout=15) as server:
+            server.login(config.MAIL_USER, config.MAIL_APP_PASSWORD)
+            server.send_message(msg)
+        return True
     except Exception as e:
         print("Error while sending mail:", e)
+        return False

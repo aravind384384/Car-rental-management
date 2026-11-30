@@ -1,28 +1,17 @@
-# Secrets
-.env
-*.env
-!.env.example
-
-# Virtual environments
+# Virtual environment
+project/
 venv/
 .venv/
-env/
-project/
-Include/
-Lib/
-Scripts/
-pyvenv.cfg
 
-# Python cache
+# Secrets
+.env
+
+# Python
 __pycache__/
-*.py[cod]
+*.pyc
 
-# IDE / OS
+# Editors / OS
 .vscode/
 .idea/
 .DS_Store
 Thumbs.db
-desktop.ini
-
-# Logs
-*.log

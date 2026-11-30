@@ -1,5 +1,4 @@
 import os
-from dotenv import load_dotenv
 from flask import Flask, render_template, request, redirect, url_for, session, flash
 import mysql.connector
 from werkzeug.utils import secure_filename
@@ -7,20 +6,13 @@ from datetime import datetime
 from otp import genotp
 from stoken import entoken,dntoken
 from cmail import send_mail
-load_dotenv()
-
+import config
 app = Flask(__name__)
-UPLOAD_FOLDER = os.path.join(app.root_path, 'static', 'images')
+UPLOAD_FOLDER = 'static/images'
 ALLOWED_EXTENSIONS = {'png', 'jpg', 'jpeg', 'webp'}
 app.config['UPLOAD_FOLDER'] = UPLOAD_FOLDER
-app.secret_key = os.environ.get("SECRET_KEY", "dev-secret-change-me")
-db = mysql.connector.connect(
-    host=os.environ.get("DB_HOST", "localhost"),
-    user=os.environ.get("DB_USER", "root"),
-    password=os.environ.get("DB_PASSWORD", ""),
-    database=os.environ.get("DB_NAME", "car_rental"),
-    autocommit=True
-)
+app.secret_key = config.SECRET_KEY
+db = mysql.connector.connect(**config.DB_CONFIG, autocommit=True)
 def allowed_file(filename):
     return '.' in filename and \
            filename.rsplit('.', 1)[1].lower() in ALLOWED_EXTENSIONS
@@ -592,4 +584,4 @@ def update_booking(booking_id, status):
     return redirect(url_for('manage_bookings'))
 
 if __name__ == '__main__':
-    app.run(debug=os.environ.get("FLASK_DEBUG", "1") == "1", use_reloader=True)
+    app.run(debug=True, use_reloader=True)
