@@ -5,6 +5,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="csrf-token" content="{{ csrf_token() }}">
+  <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='favicon.svg') }}">
   <title>{% block title %}Car Rental{% endblock %} · Car Rental</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -108,7 +109,7 @@
     <div class="flex items-center gap-2">{{ car_logo('w-4 h-4 text-brand-600') }} <span>Car Rental &copy; {{ now_year }}</span></div>
     <div class="flex items-center gap-4">
       <span class="inline-flex items-center gap-1.5">{{ icon('shield', 'w-4 h-4') }} Secure booking</span>
-      <span class="inline-flex items-center gap-1.5">{{ icon('clock', 'w-4 h-4') }} 24/7 support</span>
+      <span class="inline-flex items-center gap-1.5">{{ icon('rupee', 'w-4 h-4') }} UPI payments</span>
     </div>
   </div>
 </footer>

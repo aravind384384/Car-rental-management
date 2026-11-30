@@ -94,6 +94,11 @@ def inject_globals():
     return ctx
 
 
+@app.route('/favicon.ico')
+def favicon():
+    return redirect(url_for('static', filename='favicon.svg'), code=301)
+
+
 @app.errorhandler(404)
 def not_found(e):
     return render_template('error.html', code=404, title="Page not found",
