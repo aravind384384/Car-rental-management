@@ -16,5 +16,6 @@ DB_CONFIG = {
     'database': os.environ.get('DB_NAME', 'car_rental'),
 }
 
-MAIL_USER = os.environ.get('MAIL_USER', '')
+# MAIL_USERNAME is the documented name; MAIL_USER is accepted for older .env files.
+MAIL_USER = os.environ.get('MAIL_USERNAME') or os.environ.get('MAIL_USER', '')
 MAIL_APP_PASSWORD = os.environ.get('MAIL_APP_PASSWORD', '')
