@@ -10,6 +10,7 @@
 </p>
 
 <form method="POST" action="{{ url_for('login', next=request.args.get('next')) }}" class="mt-8 space-y-5" data-once>
+  {{ csrf_field() }}
   <div>
     <label for="email" class="label">Email address</label>
     <div class="relative">

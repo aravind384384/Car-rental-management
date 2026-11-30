@@ -11,6 +11,7 @@
 </p>
 
 <form method="POST" action="{{ url_for('verify_otp') }}" class="mt-8" id="otp-form" data-once>
+  {{ csrf_field() }}
   <input type="hidden" name="otp" id="otp-value">
   <div class="flex justify-between gap-2" id="otp-boxes">
     {% for i in range(6) %}
@@ -23,6 +24,7 @@
 </form>
 
 <form method="POST" action="{{ url_for('resend_otp') }}" class="mt-6 text-center text-sm text-slate-500">
+  {{ csrf_field() }}
   Didn't get it? Check spam, or
   <button type="submit" class="font-semibold text-brand-600 hover:text-brand-700">resend the code</button>
 </form>

@@ -10,6 +10,7 @@
 </p>
 
 <form method="POST" action="{{ url_for('register') }}" class="mt-8 space-y-5" data-once>
+  {{ csrf_field() }}
   <div>
     <label for="fullname" class="label">Full name</label>
     <input id="fullname" type="text" name="fullname" required minlength="3" maxlength="50" autocomplete="name"

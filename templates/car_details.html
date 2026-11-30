@@ -43,6 +43,7 @@
     <!-- Booking card -->
     <aside>
       <form method="post" id="book-form" class="card fade-up p-6 lg:sticky lg:top-24" style="animation-delay:.08s">
+        {{ csrf_field() }}
         <p><span class="text-3xl font-bold">₹{{ '{:,}'.format(car.price_per_day) }}</span><span class="text-slate-500"> / day</span></p>
         <div class="mt-6 grid grid-cols-2 gap-3">
           <div>

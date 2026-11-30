@@ -83,7 +83,10 @@
   async function postJSON(url, body) {
     const res = await fetch(url, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'fetch' },
+      headers: {
+        'Content-Type': 'application/json',
+        'X-CSRFToken': document.querySelector('meta[name=csrf-token]').content,
+      },
       body: JSON.stringify(body),
     });
     try { return await res.json(); } catch { return { success: false, message: 'Something went wrong. Please try again.' }; }

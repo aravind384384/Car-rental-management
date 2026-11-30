@@ -10,6 +10,7 @@ import config
 from bookings import validate_range, free_units, lock_car, ADMIN_TRANSITIONS
 from security import hash_password, verify_password, is_hashed, password_problem
 from db import get_db, get_cursor, init_app as init_db
+import csrf
 app = Flask(__name__)
 UPLOAD_FOLDER = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'static', 'images')
 ALLOWED_EXTENSIONS = {'png', 'jpg', 'jpeg', 'webp'}
@@ -17,6 +18,11 @@ app.config['UPLOAD_FOLDER'] = UPLOAD_FOLDER
 app.config['MAX_CONTENT_LENGTH'] = 5 * 1024 * 1024  # 5 MB uploads
 app.secret_key = config.SECRET_KEY
 init_db(app)
+csrf.init_app(app)
+app.config.update(
+    SESSION_COOKIE_HTTPONLY=True,
+    SESSION_COOKIE_SAMESITE='Lax',
+)
 def allowed_file(filename):
     return '.' in filename and \
            filename.rsplit('.', 1)[1].lower() in ALLOWED_EXTENSIONS

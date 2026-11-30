@@ -9,6 +9,7 @@
 
 {% block admin_content %}
 <form method="POST" enctype="multipart/form-data" class="card max-w-3xl p-6">
+  {{ csrf_field() }}
   {{ car_fields(car, car_types, fuel_types, false) }}
   <div class="mt-8 flex justify-end gap-3 border-t border-slate-100 pt-6">
     <a href="{{ url_for('manage_cars') }}" class="btn-secondary">Cancel</a>

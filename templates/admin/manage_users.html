@@ -49,6 +49,7 @@
           <td class="px-5 py-3 text-right">
             <form method="post" action="{{ url_for('toggle_user', user_id=user.id, q=q or None) }}"
                   {% if not user.is_blocked %}onsubmit='return confirm({{ ("Block " ~ user.name ~ "? They will be signed out and unable to log in.")|tojson }})'{% endif %}>
+              {{ csrf_field() }}
               {% if user.is_blocked %}
               <button class="btn-secondary btn-sm">Unblock</button>
               {% else %}

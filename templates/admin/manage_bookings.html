@@ -51,12 +51,14 @@
             <div class="flex justify-end gap-2">
               {% if b.status in ('Pending', 'Rejected') %}
               <form method="post" action="{{ url_for('update_booking', booking_id=b.id, status='Confirmed') }}">
+                {{ csrf_field() }}
                 <button class="btn-success btn-sm">{{ 'Approve' if b.status == 'Pending' else 'Re-approve' }}</button>
               </form>
               {% endif %}
               {% if b.status in ('Pending', 'Confirmed') %}
               <form method="post" action="{{ url_for('update_booking', booking_id=b.id, status='Rejected') }}"
                     onsubmit="return confirm('Reject booking #{{ b.id }}? The car will be released for these dates.')">
+                {{ csrf_field() }}
                 <button class="btn-secondary btn-sm text-rose-600">Reject</button>
               </form>
               {% endif %}
