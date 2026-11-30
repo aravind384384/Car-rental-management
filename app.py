@@ -7,6 +7,7 @@ from otp import genotp
 from stoken import entoken,dntoken
 from cmail import send_mail
 import config
+from security import hash_password, verify_password, is_hashed, password_problem
 from db import get_db, get_cursor, init_app as init_db
 app = Flask(__name__)
 UPLOAD_FOLDER = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'static', 'images')
@@ -72,12 +73,16 @@ def register():
         name = request.form['fullname']
         email = request.form['email']
         password = request.form['password']
+        problem = password_problem(password)
+        if problem:
+            flash(problem)
+            return render_template('register.html')
         cursor = get_db().cursor(buffered=True)
         cursor.execute('select count(email) from users where email=%s',[email])
         email_count=cursor.fetchone()
         if email_count[0] == 0:
             gotp=genotp()
-            userdata={'useremail':email,'username':name,'password':password,'gotp':gotp}
+            userdata={'useremail':email,'username':name,'password':hash_password(password),'gotp':gotp}
             subject='OTP for Car-Rental Application'
             body=f'Use the given otp {gotp}'
             send_mail(to=email,body=body,subject=subject)
@@ -120,15 +125,17 @@ def login():
             (email,)
         )
         user = cur.fetchone()
-        if not user:
-            flash("Email not registered")
-            return render_template('login.html')
+        if not user or not verify_password(password, user['password']):
+            flash("Invalid email or password", "error")
+            return render_template('login.html', email=email)
         if user['is_blocked']:
-            flash("Your account has been blocked by the administrator")
-            return render_template('login.html')
-        if password != user['password']:
-            flash("Incorrect password")
-            return render_template('login.html')
+            flash("Your account has been blocked by the administrator", "error")
+            return render_template('login.html', email=email)
+        if not is_hashed(user['password']):
+            # One-time upgrade of a legacy plaintext password to bcrypt.
+            cur.execute("UPDATE users SET password=%s WHERE id=%s",
+                        (hash_password(password), user['id']))
+            get_db().commit()
         session.clear()
         session['user_id'] = user['id']
         session['role'] = user['role']
@@ -364,19 +371,20 @@ def change_password():
     confirm = data.get('confirm')
     if new != confirm:
         return {"success": False, "message": "Passwords do not match"}
-    if len(new) < 3:
-        return {"success": False, "message": "Password must be at least 3 characters"}
+    problem = password_problem(new)
+    if problem:
+        return {"success": False, "message": problem}
     cur = get_cursor()
     cur.execute(
         "SELECT password FROM users WHERE id=%s",
         (session['user_id'],)
     )
     user = cur.fetchone()
-    if not user or user['password'] != current:
+    if not user or not verify_password(current, user['password']):
         return {"success": False, "message": "Current password incorrect"}
     cur.execute(
         "UPDATE users SET password=%s WHERE id=%s",
-        (new, session['user_id'])
+        (hash_password(new), session['user_id'])
     )
     get_db().commit()
     return {"success": True}
