@@ -1,82 +1,37 @@
-<!doctype html>
-<html lang="en" class="h-full">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Login</title>
+{% extends '_auth_base.html' %}
+{% block title %}Log in{% endblock %}
+{% block panel_quote %}Welcome back. Your next trip is a few clicks away.{% endblock %}
 
-  <!-- Tailwind CSS -->
-  <script src="https://cdn.tailwindcss.com"></script>
+{% block form %}
+<h1 class="text-2xl font-bold tracking-tight">Log in to your account</h1>
+<p class="mt-2 text-sm text-slate-500">
+  Don't have an account?
+  <a href="{{ url_for('register') }}" class="font-semibold text-brand-600 hover:text-brand-700">Sign up free</a>
+</p>
 
-  <style>
-    body {
-      background-color: #0f172a;
-      color: #f1f5f9;
-    }
-
-    input:focus {
-      border-color: #3b82f6;
-      box-shadow: 0 0 0 3px rgba(59,130,246,0.2);
-    }
-  </style>
-</head>
-
-<body class="h-full flex items-center justify-center p-6">
-
-  <div class="bg-slate-800 w-full max-w-md p-10 rounded-2xl shadow-2xl">
-
-    <h1 class="text-3xl font-bold text-center mb-2">
-      Welcome Back
-    </h1>
-
-    <p class="text-center text-slate-400 mb-8">
-      Sign in to your account
-    </p>
-
-    <!-- Login Form -->
-    <form method="POST" action="{{ url_for('login') }}" class="space-y-5">
-
-      <div>
-        <label class="block text-sm mb-2">Email Address</label>
-        <input type="email" name="email" required
-          placeholder="you@example.com"
-          class="w-full px-4 py-3 rounded-lg bg-white/10 border border-white/20 outline-none transition">
-      </div>
-
-      <div>
-        <label class="block text-sm mb-2">Password</label>
-        <input type="password" name="password" required
-          placeholder="••••••••"
-          class="w-full px-4 py-3 rounded-lg bg-white/10 border border-white/20 outline-none transition">
-      </div>
-
-      <button type="submit"
-        class="w-full bg-blue-500 hover:bg-blue-600 transition-all
-               py-4 rounded-xl font-semibold text-lg
-               hover:-translate-y-1 hover:shadow-lg">
-        Login
-      </button>
-
-    </form>
-
-    <!-- Flash Message -->
-    {% with messages = get_flashed_messages() %}
-      {% if messages %}
-        <p class="mt-4 text-center text-green-400 text-sm font-medium">
-          {{ messages[0] }}
-        </p>
-      {% endif %}
-    {% endwith %}
-
-    <p class="mt-6 text-center text-sm text-slate-400">
-      Don't have an account?
-      <a href="{{ url_for('register') }}"
-         class="text-violet-400 font-semibold hover:opacity-80 transition">
-        Sign up →
-      </a>
-    </p>
-
+<form method="POST" action="{{ url_for('login', next=request.args.get('next')) }}" class="mt-8 space-y-5" data-once>
+  <div>
+    <label for="email" class="label">Email address</label>
+    <div class="relative">
+      <span class="pointer-events-none absolute inset-y-0 left-3 flex items-center text-slate-400">{{ icon('mail', 'w-4 h-4') }}</span>
+      <input id="email" type="email" name="email" required autocomplete="email" autofocus
+             value="{{ email or '' }}" placeholder="you@example.com" class="input pl-10">
+    </div>
   </div>
+  <div>
+    <label for="password" class="label">Password</label>
+    <div class="relative">
+      <span class="pointer-events-none absolute inset-y-0 left-3 flex items-center text-slate-400">{{ icon('lock', 'w-4 h-4') }}</span>
+      <input id="password" type="password" name="password" required autocomplete="current-password"
+             placeholder="Your password" class="input pl-10 pr-16">
+      <button type="button" data-toggle-password="password" aria-pressed="false"
+              class="absolute inset-y-0 right-2 my-auto h-7 rounded-md px-2 text-xs font-semibold text-slate-500 hover:bg-slate-100">Show</button>
+    </div>
+  </div>
+  <button type="submit" class="btn-primary w-full py-3" data-label="Logging in…">Log in</button>
+</form>
 
-</body>
-</html>
+<p class="mt-8 text-center text-xs text-slate-400">
+  <a href="{{ url_for('dashboard') }}" class="hover:text-slate-600">Just browsing? See available cars →</a>
+</p>
+{% endblock %}

@@ -1,0 +1,63 @@
+{% extends 'base.html' %}
+{% block nav %}{% endblock %}
+{% block footer %}{% endblock %}
+{% block body_class %}min-h-full bg-white text-slate-900 antialiased{% endblock %}
+
+{% block content %}
+<div class="grid min-h-screen lg:grid-cols-2">
+  <!-- Visual panel -->
+  <div class="hero-bg relative hidden overflow-hidden lg:block">
+    <div class="grid-pattern absolute inset-0"></div>
+    <div class="relative flex h-full flex-col justify-between p-12 text-white">
+      <a href="{{ url_for('index') }}" class="flex items-center gap-2.5">
+        <span class="grid h-9 w-9 place-items-center rounded-xl bg-white/10 ring-1 ring-white/20">{{ car_logo('w-5 h-5') }}</span>
+        <span class="text-lg font-bold">Car<span class="text-sky-300">Rental</span></span>
+      </a>
+      <div>
+        <img src="{{ url_for('static', filename='images/creta.jpg') }}" alt="" class="mb-10 aspect-[16/10] w-full max-w-lg rounded-2xl object-cover shadow-2xl ring-1 ring-white/10">
+        <p class="max-w-md text-2xl font-semibold leading-snug">{% block panel_quote %}Book a car in under two minutes and hit the road.{% endblock %}</p>
+        <div class="mt-6 flex gap-6 text-sm text-slate-300">
+          <span class="inline-flex items-center gap-2">{{ icon('shield', 'w-5 h-5 text-sky-300') }} Secure payments</span>
+          <span class="inline-flex items-center gap-2">{{ icon('bolt', 'w-5 h-5 text-sky-300') }} Instant confirmation</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Form panel -->
+  <div class="flex items-center justify-center px-4 py-12 sm:px-6 lg:px-16">
+    <div class="fade-up w-full max-w-sm">
+      <a href="{{ url_for('index') }}" class="mb-10 flex items-center gap-2.5 lg:hidden">
+        <span class="grid h-9 w-9 place-items-center rounded-xl bg-brand-600 text-white">{{ car_logo('w-5 h-5') }}</span>
+        <span class="text-lg font-bold">Car<span class="text-brand-600">Rental</span></span>
+      </a>
+      {% block form %}{% endblock %}
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  // Show / hide password toggles
+  document.querySelectorAll('[data-toggle-password]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const input = document.getElementById(btn.dataset.togglePassword);
+      const show = input.type === 'password';
+      input.type = show ? 'text' : 'password';
+      btn.textContent = show ? 'Hide' : 'Show';
+      btn.setAttribute('aria-pressed', show);
+    });
+  });
+  // Prevent double submits
+  document.querySelectorAll('form[data-once]').forEach(f => f.addEventListener('submit', e => {
+    // Defer so other submit handlers can cancel first.
+    setTimeout(() => {
+      if (e.defaultPrevented) return;
+      const b = f.querySelector('button[type=submit]');
+      if (b) { b.disabled = true; b.dataset.label && (b.textContent = b.dataset.label); }
+    }, 0);
+  }));
+</script>
+{% block page_scripts %}{% endblock %}
+{% endblock %}

@@ -1,75 +1,62 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>OTP Verification</title>
-    <script src="https://cdn.tailwindcss.com"></script>
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700&display=swap" rel="stylesheet">
-    <style>
-        body {
-            font-family: 'Inter', sans-serif;
-        }
+{% extends '_auth_base.html' %}
+{% block title %}Verify email{% endblock %}
+{% block panel_quote %}One quick step to keep your account secure.{% endblock %}
 
-        /* Keyframe animation for a subtle fade-in effect */
-        @keyframes fadeIn {
-            from { opacity: 0; transform: translateY(-20px); }
-            to { opacity: 1; transform: translateY(0); }
-        }
+{% block form %}
+<div class="grid h-12 w-12 place-items-center rounded-2xl bg-brand-50 text-brand-600">{{ icon('mail', 'w-6 h-6') }}</div>
+<h1 class="mt-6 text-2xl font-bold tracking-tight">Check your email</h1>
+<p class="mt-2 text-sm text-slate-500">
+  We sent a 6-digit code to <span class="font-semibold text-slate-700">{{ email }}</span>.
+  It expires in 10 minutes.
+</p>
 
-        .animated-form {
-            animation: fadeIn 0.8s ease-out forwards;
-        }
-        
-        /* Input and button focus effect */
-        .focus-ring {
-            transition: border-color 0.3s, box-shadow 0.3s;
-        }
-        .focus-ring:focus {
-            border-color: #10B981; /* teal-500 */
-            box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.5);
-            outline: none;
-        }
-    </style>
-</head>
-{% with messages = get_flashed_messages() %}
-  {% if messages %}
-    {% for message in messages %}
-      <center style="color: aliceblue;">{{ message }}</center>
-    {% endfor %} 
-  {% endif %}
-{% endwith %}
-<body class="bg-gray-900 flex items-center justify-center min-h-screen p-4">
+<form method="POST" action="{{ url_for('verify_otp') }}" class="mt-8" id="otp-form" data-once>
+  <input type="hidden" name="otp" id="otp-value">
+  <div class="flex justify-between gap-2" id="otp-boxes">
+    {% for i in range(6) %}
+    <input type="text" inputmode="numeric" maxlength="1" aria-label="Digit {{ i + 1 }}"
+           {% if i == 0 %}autocomplete="one-time-code" autofocus{% else %}autocomplete="off"{% endif %}
+           class="otp-box input h-14 w-12 text-center text-xl font-semibold sm:w-14">
+    {% endfor %}
+  </div>
+  <button type="submit" class="btn-primary mt-6 w-full py-3" data-label="Verifying…">Verify email</button>
+</form>
 
-    <div class="bg-gray-800 rounded-3xl p-8 md:p-12 shadow-2xl max-w-sm w-full animated-form">
+<form method="POST" action="{{ url_for('resend_otp') }}" class="mt-6 text-center text-sm text-slate-500">
+  Didn't get it? Check spam, or
+  <button type="submit" class="font-semibold text-brand-600 hover:text-brand-700">resend the code</button>
+</form>
+<p class="mt-4 text-center text-sm">
+  <a href="{{ url_for('register') }}" class="text-slate-500 hover:text-slate-700">← Use a different email</a>
+</p>
+{% endblock %}
 
-        <h2 class="text-3xl font-bold text-center text-white mb-2">
-            Verify Your OTP
-        </h2>
-       
-
-        <form  method="POST">
-            
-            <div class="mb-8">
-                <label for="otp" class="sr-only">Enter OTP</label>
-                <input type="text" id="otp" name="otp" placeholder="Enter OTP" required maxlength="6" inputmode="numeric" autocomplete="one-time-code"
-                       class="w-full text-center px-4 py-3 bg-gray-700 text-white text-xl tracking-widest border-gray-600 rounded-xl focus-ring">
-            </div>
-
-            <button type="submit"
-                    class="w-full bg-teal-500 text-white font-bold py-3 px-4 rounded-xl hover:bg-teal-600 transition-colors duration-300">
-                Submit
-            </button>
-        </form>
-        <form method="POST" action="{{ url_for('resend_otp') }}" class="mt-4 text-center">
-            <button type="submit" class="text-teal-400 text-sm hover:underline">Resend code</button>
-        </form>
-        
-        
-
-    </div>
-
-</body>
-</html>
+{% block page_scripts %}
+<script>
+  const boxes = [...document.querySelectorAll('.otp-box')];
+  const hidden = document.getElementById('otp-value');
+  const sync = () => hidden.value = boxes.map(b => b.value).join('');
+  boxes.forEach((box, i) => {
+    box.addEventListener('input', () => {
+      box.value = box.value.replace(/\D/g, '').slice(-1);
+      if (box.value && i < boxes.length - 1) boxes[i + 1].focus();
+      sync();
+    });
+    box.addEventListener('keydown', e => {
+      if (e.key === 'Backspace' && !box.value && i > 0) boxes[i - 1].focus();
+    });
+    box.addEventListener('paste', e => {
+      const digits = (e.clipboardData.getData('text') || '').replace(/\D/g, '').slice(0, 6);
+      if (!digits) return;
+      e.preventDefault();
+      digits.split('').forEach((d, j) => boxes[j] && (boxes[j].value = d));
+      boxes[Math.min(digits.length, boxes.length) - 1].focus();
+      sync();
+    });
+  });
+  document.getElementById('otp-form').addEventListener('submit', e => {
+    sync();
+    if (hidden.value.length !== 6) { e.preventDefault(); boxes.find(b => !b.value)?.focus(); }
+  });
+</script>
+{% endblock %}
