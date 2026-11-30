@@ -1,23 +1,21 @@
 import os
 from flask import Flask, render_template, request, redirect, url_for, session, flash
-import mysql.connector
 from werkzeug.utils import secure_filename
 from datetime import datetime
 from otp import genotp
 from stoken import entoken,dntoken
 from cmail import send_mail
 import config
+from db import get_db, get_cursor, init_app as init_db
 app = Flask(__name__)
-UPLOAD_FOLDER = 'static/images'
+UPLOAD_FOLDER = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'static', 'images')
 ALLOWED_EXTENSIONS = {'png', 'jpg', 'jpeg', 'webp'}
 app.config['UPLOAD_FOLDER'] = UPLOAD_FOLDER
 app.secret_key = config.SECRET_KEY
-db = mysql.connector.connect(**config.DB_CONFIG, autocommit=True)
+init_db(app)
 def allowed_file(filename):
     return '.' in filename and \
            filename.rsplit('.', 1)[1].lower() in ALLOWED_EXTENSIONS
-def get_cursor():
-    return db.cursor(dictionary=True)
 def admin_required():
     return session.get('role') == 'admin'
 def login_required():
@@ -31,7 +29,7 @@ def register():
         name = request.form['fullname']
         email = request.form['email']
         password = request.form['password']
-        cursor = db.cursor(buffered=True)
+        cursor = get_db().cursor(buffered=True)
         cursor.execute('select count(email) from users where email=%s',[email])
         email_count=cursor.fetchone()
         if email_count[0] == 0:
@@ -55,9 +53,9 @@ def otpverify(endata):
         user_otp=request.form['otp']
         dndata=dntoken(data=endata)
         if dndata['gotp']==user_otp:
-            cursor=db.cursor()
+            cursor=get_db().cursor()
             cursor.execute('insert into users(name,email,password) values(%s,%s,%s)',[dndata['username'],dndata['useremail'],dndata['password']])
-            db.commit()
+            get_db().commit()
             cursor.close()
             flash(f'details registered successfully')
             return redirect(url_for('login'))
@@ -106,7 +104,7 @@ def dashboard():
     fuel = request.args.get('fuel')
     seats = request.args.get('seats')
     price = request.args.get('price')
-    cursor = db.cursor(dictionary=True)
+    cursor = get_cursor()
     query = "SELECT * FROM cars WHERE available=1"
     values = []
     if car_type:
@@ -181,7 +179,7 @@ def car_details(car_id):
             WHERE id=%s
         """, (car_id,))
 
-        db.commit()
+        get_db().commit()
         return redirect(url_for('payment_page', booking_id=booking_id))
 
     return render_template('car_details.html', car=car)
@@ -232,7 +230,7 @@ def confirm_payment(booking_id):
     cur.execute("""
         UPDATE bookings SET status='Confirmed' WHERE id=%s
     """, (booking_id,))
-    db.commit()
+    get_db().commit()
     flash("Payment successful. Booking confirmed!")
     return redirect(url_for('my_bookings'))
 
@@ -289,7 +287,7 @@ def cancel_booking(booking_id):
         WHERE id=%s
     """, (booking['car_id'],))
 
-    db.commit()
+    get_db().commit()
     flash("Booking cancelled successfully")
     return redirect(url_for('my_bookings'))
 
@@ -316,7 +314,7 @@ def update_username():
         "UPDATE users SET name=%s WHERE id=%s",
         (new_username, session['user_id'])
     )
-    db.commit()
+    get_db().commit()
     return {"success": True, "username": new_username}
 @app.route('/change_password', methods=['POST'])
 def change_password():
@@ -342,7 +340,7 @@ def change_password():
         "UPDATE users SET password=%s WHERE id=%s",
         (new, session['user_id'])
     )
-    db.commit()
+    get_db().commit()
     return {"success": True}
 @app.route('/admin')
 def admin_dashboard():
@@ -384,7 +382,7 @@ def toggle_user(user_id):
         "UPDATE users SET is_blocked = NOT is_blocked WHERE id = %s",
         (user_id,)
     )
-    db.commit()
+    get_db().commit()
     return redirect(url_for('manage_users'))
 @app.route('/admin/add_car', methods=['POST'])
 def add_car():
@@ -430,7 +428,7 @@ def add_car():
         image_path
     ))
 
-    db.commit()
+    get_db().commit()
     flash("Car added successfully")
     return redirect(url_for('manage_cars'))
 
@@ -468,7 +466,7 @@ def edit_car(car_id):
             WHERE id=%s
         """, (brand, model, price, car_count, available, car_id))
 
-        db.commit()
+        get_db().commit()
         flash("Car updated successfully")
         return redirect(url_for('manage_cars'))
 
@@ -485,7 +483,7 @@ def delete_car(car_id):
         flash("Car not found")
         return redirect(url_for('manage_cars'))
     cur.execute("DELETE FROM cars WHERE id=%s", (car_id,))
-    db.commit()
+    get_db().commit()
     flash("Car deleted successfully")
     return redirect(url_for('manage_cars'))
 @app.route('/admin/manage_bookings')
@@ -579,7 +577,7 @@ def update_booking(booking_id, status):
         WHERE id=%s
     """, (status, booking_id))
 
-    db.commit()
+    get_db().commit()
     flash(f"Booking updated to {status}")
     return redirect(url_for('manage_bookings'))
 
