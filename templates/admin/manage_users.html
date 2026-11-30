@@ -1,82 +1,70 @@
-<!DOCTYPE html>
-<html>
-<head>
-    <title>Manage Users</title>
-    <script src="https://cdn.tailwindcss.com"></script>
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
-</head>
-<nav class="navbar navbar-dark bg-dark px-3">
-    <span class="navbar-brand">Admin Panel</span>
-    <a href="{{ url_for('admin_dashboard') }}" class="btn btn-warning">Dashboard</a>
-    <a href="{{ url_for('manage_cars') }}" class="btn btn-info">Manage Cars</a>
-    <a href="{{ url_for('manage_users') }}" class="btn btn-info">Manage Users</a>
-    <a href="{{ url_for('manage_bookings') }}" class="btn btn-info">Manage Bookings</a>
-    <a href="{{ url_for('logout') }}" class="btn btn-danger">Logout</a>
-</nav>
-<body class="bg-gray-100 min-h-screen">
+{% extends 'admin/_base.html' %}
+{% block title %}Customers{% endblock %}
+{% block heading %}Customers{% endblock %}
+{% block subheading %}{{ users|length }} customer{{ 's' if users|length != 1 }}{{ ' matching “' ~ q ~ '”' if q }}{% endblock %}
 
-<div class="max-w-6xl mx-auto p-8">
+{% block admin_content %}
+<form method="get" class="mb-6 flex max-w-md gap-2">
+  <div class="relative flex-1">
+    <span class="pointer-events-none absolute inset-y-0 left-3 flex items-center text-slate-400">{{ icon('search', 'w-4 h-4') }}</span>
+    <input type="search" name="q" value="{{ q }}" placeholder="Search name or email" class="input pl-10" aria-label="Search customers">
+  </div>
+  <button class="btn-secondary">Search</button>
+</form>
 
-    <h2 class="text-3xl font-bold mb-6">Manage Users</h2>
-
-    <div class="bg-white rounded-xl shadow overflow-hidden">
-
-        <table class="w-full text-left">
-            <thead class="bg-gray-200">
-                <tr>
-                    <th class="p-4">Name</th>
-                    <th class="p-4">Email</th>
-                    <th class="p-4">Status</th>
-                    <th class="p-4 text-center">Action</th>
-                </tr>
-            </thead>
-
-            <tbody>
-                {% for user in users %}
-                <tr class="border-t">
-                    <td class="p-4">{{ user.name }}</td>
-                    <td class="p-4">{{ user.email }}</td>
-
-                    <td class="p-4">
-                        {% if user.is_blocked %}
-                            <span class="text-red-600 font-semibold">Blocked</span>
-                        {% else %}
-                            <span class="text-green-600 font-semibold">Active</span>
-                        {% endif %}
-                    </td>
-
-                    <td class="p-4 text-center">
-                        <form method="post"
-                              action="{{ url_for('toggle_user', user_id=user.id) }}">
-                            <button
-                                class="px-4 py-2 rounded-lg text-white font-semibold
-                                {% if user.is_blocked %}
-                                    bg-green-600 hover:bg-green-700
-                                {% else %}
-                                    bg-red-600 hover:bg-red-700
-                                {% endif %}">
-                                {% if user.is_blocked %}
-                                    Unblock
-                                {% else %}
-                                    Block
-                                {% endif %}
-                            </button>
-                        </form>
-                    </td>
-                </tr>
-                {% endfor %}
-            </tbody>
-
-        </table>
-
-    </div>
-
-    <a href="{{ url_for('admin_dashboard') }}"
-       class="inline-block mt-6 text-blue-700 font-semibold">
-        ← Back to Dashboard
-    </a>
-
+{% if users %}
+<div class="card overflow-hidden">
+  <div class="overflow-x-auto">
+    <table class="w-full text-left text-sm">
+      <thead class="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
+        <tr>
+          <th class="px-5 py-3 font-medium">Customer</th>
+          <th class="px-5 py-3 text-center font-medium">Bookings</th>
+          <th class="px-5 py-3 text-right font-medium">Spent</th>
+          <th class="px-5 py-3 font-medium">Status</th>
+          <th class="px-5 py-3 text-right font-medium"><span class="sr-only">Actions</span></th>
+        </tr>
+      </thead>
+      <tbody class="divide-y divide-slate-100">
+        {% for user in users %}
+        <tr class="hover:bg-slate-50">
+          <td class="px-5 py-3">
+            <div class="flex items-center gap-3">
+              <span class="grid h-9 w-9 shrink-0 place-items-center rounded-full {{ 'bg-slate-200 text-slate-500' if user.is_blocked else 'bg-brand-100 text-brand-700' }} font-semibold">{{ user.name[:1]|upper }}</span>
+              <div>
+                <p class="font-medium">{{ user.name }}</p>
+                <p class="text-xs text-slate-500">{{ user.email }}</p>
+              </div>
+            </div>
+          </td>
+          <td class="px-5 py-3 text-center">{{ user.booking_count }}</td>
+          <td class="whitespace-nowrap px-5 py-3 text-right font-semibold">₹{{ '{:,}'.format(user.spent|int) }}</td>
+          <td class="px-5 py-3">
+            {% if user.is_blocked %}
+            <span class="inline-flex items-center gap-1.5 rounded-full bg-rose-50 px-2.5 py-1 text-xs font-semibold text-rose-700 ring-1 ring-inset ring-rose-600/20">{{ icon('ban', 'w-3.5 h-3.5') }} Blocked</span>
+            {% else %}
+            <span class="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700 ring-1 ring-inset ring-emerald-600/20"><span class="h-1.5 w-1.5 rounded-full bg-current"></span> Active</span>
+            {% endif %}
+          </td>
+          <td class="px-5 py-3 text-right">
+            <form method="post" action="{{ url_for('toggle_user', user_id=user.id, q=q or None) }}"
+                  {% if not user.is_blocked %}onsubmit='return confirm({{ ("Block " ~ user.name ~ "? They will be signed out and unable to log in.")|tojson }})'{% endif %}>
+              {% if user.is_blocked %}
+              <button class="btn-secondary btn-sm">Unblock</button>
+              {% else %}
+              <button class="btn-secondary btn-sm text-rose-600">Block</button>
+              {% endif %}
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
 </div>
-
-</body>
-</html>
+{% else %}
+<div class="card px-6 py-16 text-center text-sm text-slate-500">
+  {% if q %}No customers match “{{ q }}”. <a href="{{ url_for('manage_users') }}" class="font-semibold text-brand-600">Clear search</a>{% else %}No customers have registered yet.{% endif %}
+</div>
+{% endif %}
+{% endblock %}

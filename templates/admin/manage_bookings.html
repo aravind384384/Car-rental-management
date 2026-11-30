@@ -1,151 +1,79 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <title>Booking Management</title>
+{% extends 'admin/_base.html' %}
+{% from '_icons.html' import status_badge %}
+{% block title %}Bookings{% endblock %}
+{% block heading %}Bookings{% endblock %}
+{% block subheading %}Approve, reject and track every reservation.{% endblock %}
 
-    <!-- Tailwind -->
-    <script src="https://cdn.tailwindcss.com"></script>
+{% block admin_content %}
+<!-- Status tabs -->
+<nav class="mb-6 flex gap-1 overflow-x-auto rounded-xl bg-white p-1 ring-1 ring-slate-200" aria-label="Filter by status">
+  {% set total = counts.values()|sum %}
+  {% for value, label in [('', 'All')] + statuses|zip_self %}
+  <a href="{{ url_for('manage_bookings', status=value or None) }}"
+     class="flex shrink-0 items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition {{ 'bg-brand-600 text-white shadow-sm' if status == value else 'text-slate-600 hover:bg-slate-100' }}">
+    {{ label }}
+    <span class="rounded-full px-1.5 text-xs {{ 'bg-white/20' if status == value else 'bg-slate-100 text-slate-500' }}">{{ total if not value else counts.get(value, 0) }}</span>
+  </a>
+  {% endfor %}
+</nav>
 
-    <!-- Bootstrap -->
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
-</head>
-
-<body class="bg-gray-100 min-h-screen">
-
-    <!-- NAVBAR -->
-    <nav class="navbar navbar-dark bg-dark px-3">
-        <span class="navbar-brand">Admin Panel</span>
-        <div class="d-flex gap-2">
-            <a href="{{ url_for('admin_dashboard') }}" class="btn btn-warning">Dashboard</a>
-            <a href="{{ url_for('manage_cars') }}" class="btn btn-info">Manage Cars</a>
-            <a href="{{ url_for('manage_users') }}" class="btn btn-info">Manage Users</a>
-            <a href="{{ url_for('manage_bookings') }}" class="btn btn-info">Manage Bookings</a>
-            <a href="{{ url_for('logout') }}" class="btn btn-danger">Logout</a>
-        </div>
-    </nav>
-
-    <!-- CONTENT -->
-    <div class="max-w-7xl mx-auto p-8">
-
-        <h2 class="text-3xl font-bold mb-6">Booking Management</h2>
-
-        <!-- FLASH MESSAGES -->
-        {% with messages = get_flashed_messages() %}
-        {% if messages %}
-            <div class="mb-4">
-                {% for msg in messages %}
-                    <div class="alert alert-info">{{ msg }}</div>
-                {% endfor %}
+{% if bookings %}
+<div class="card overflow-hidden">
+  <div class="overflow-x-auto">
+    <table class="w-full text-left text-sm">
+      <thead class="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
+        <tr>
+          <th class="px-5 py-3 font-medium">#</th>
+          <th class="px-5 py-3 font-medium">Customer</th>
+          <th class="px-5 py-3 font-medium">Car</th>
+          <th class="px-5 py-3 font-medium">Dates</th>
+          <th class="px-5 py-3 text-right font-medium">Total</th>
+          <th class="px-5 py-3 font-medium">Status</th>
+          <th class="px-5 py-3 text-right font-medium">Actions</th>
+        </tr>
+      </thead>
+      <tbody class="divide-y divide-slate-100">
+        {% for b in bookings %}
+        <tr class="hover:bg-slate-50">
+          <td class="px-5 py-3 text-slate-400">{{ b.id }}</td>
+          <td class="px-5 py-3">
+            <p class="whitespace-nowrap font-medium">{{ b.user_name }}</p>
+            <p class="text-xs text-slate-500">{{ b.user_email }}</p>
+          </td>
+          <td class="whitespace-nowrap px-5 py-3">{{ b.brand }} {{ b.model }}</td>
+          <td class="whitespace-nowrap px-5 py-3 text-slate-600">
+            {{ b.pickup_date.strftime('%d %b') }} → {{ b.drop_date.strftime('%d %b %Y') }}
+            <span class="block text-xs text-slate-400">{{ (b.drop_date - b.pickup_date).days }} days</span>
+          </td>
+          <td class="whitespace-nowrap px-5 py-3 text-right font-semibold">₹{{ '{:,}'.format(b.total_price) }}</td>
+          <td class="px-5 py-3">{{ status_badge(b.status) }}</td>
+          <td class="px-5 py-3">
+            <div class="flex justify-end gap-2">
+              {% if b.status in ('Pending', 'Rejected') %}
+              <form method="post" action="{{ url_for('update_booking', booking_id=b.id, status='Confirmed') }}">
+                <button class="btn-success btn-sm">{{ 'Approve' if b.status == 'Pending' else 'Re-approve' }}</button>
+              </form>
+              {% endif %}
+              {% if b.status in ('Pending', 'Confirmed') %}
+              <form method="post" action="{{ url_for('update_booking', booking_id=b.id, status='Rejected') }}"
+                    onsubmit="return confirm('Reject booking #{{ b.id }}? The car will be released for these dates.')">
+                <button class="btn-secondary btn-sm text-rose-600">Reject</button>
+              </form>
+              {% endif %}
+              {% if b.status == 'Cancelled' %}<span class="text-xs text-slate-400">Cancelled by customer</span>{% endif %}
             </div>
-        {% endif %}
-        {% endwith %}
-
-        <div class="bg-white rounded-xl shadow overflow-hidden">
-
-            <table class="w-full text-left">
-                <thead class="bg-gray-200">
-                    <tr>
-                        <th class="p-4">User</th>
-                        <th class="p-4">Car</th>
-                        <th class="p-4">Dates</th>
-                        <th class="p-4">Total</th>
-                        <th class="p-4">Status</th>
-                        <th class="p-4 text-center">Action</th>
-                    </tr>
-                </thead>
-
-                <tbody>
-                    {% for b in bookings %}
-                    <tr class="border-t align-middle">
-
-                        <td class="p-4 font-medium">
-                            {{ b.user_name }}
-                        </td>
-
-                        <td class="p-4">
-                            {{ b.brand }} {{ b.model }}
-                        </td>
-
-                        <td class="p-4 text-sm">
-                            {{ b.pickup_date }} → {{ b.drop_date }}
-                        </td>
-
-                        <td class="p-4 font-semibold">
-                            ₹{{ b.total_price }}
-                        </td>
-
-                        <!-- STATUS -->
-                        <td class="p-4">
-                            {% if b.status == 'Pending' %}
-                                <span class="text-yellow-600 font-semibold">Pending</span>
-                            {% elif b.status == 'Confirmed' %}
-                                <span class="text-green-600 font-semibold">Approved</span>
-                            {% elif b.status == 'Rejected' %}
-                                <span class="text-red-600 font-semibold">Rejected</span>
-                            {% else %}
-                                <span class="text-gray-500 font-semibold">{{ b.status }}</span>
-                            {% endif %}
-                        </td>
-
-                        <!-- ACTIONS -->
-                        <td class="p-4 text-center">
-                            <div class="flex gap-2 justify-center">
-
-                                {% if b.status == 'Pending' %}
-                                    <!-- Pending → Approve + Reject -->
-                                    <form method="post"
-                                        action="{{ url_for('update_booking', booking_id=b.id, status='Confirmed') }}">
-                                        <button class="btn btn-success btn-sm">
-                                            Approve
-                                        </button>
-                                    </form>
-
-                                    <form method="post"
-                                        action="{{ url_for('update_booking', booking_id=b.id, status='Rejected') }}">
-                                        <button class="btn btn-danger btn-sm">
-                                            Reject
-                                        </button>
-                                    </form>
-
-                                {% elif b.status == 'Confirmed' %}
-                                    <!-- Confirmed → Reject only -->
-                                    <form method="post"
-                                        action="{{ url_for('update_booking', booking_id=b.id, status='Rejected') }}">
-                                        <button class="btn btn-danger btn-sm">
-                                            Reject
-                                        </button>
-                                    </form>
-
-                                {% elif b.status == 'Rejected' %}
-                                    <!-- Rejected → Approve only -->
-                                    <form method="post"
-                                        action="{{ url_for('update_booking', booking_id=b.id, status='Confirmed') }}">
-                                        <button class="btn btn-success btn-sm">
-                                            Approve
-                                        </button>
-                                    </form>
-
-                                {% else %}
-                                    <span class="text-gray-400 text-sm">—</span>
-                                {% endif %}
-
-                            </div>
-                        </td>
-
-                    </tr>
-                    {% endfor %}
-                </tbody>
-            </table>
-
-        </div>
-
-        <a href="{{ url_for('admin_dashboard') }}"
-           class="inline-block mt-6 text-blue-700 font-semibold">
-            ← Back to Dashboard
-        </a>
-
-    </div>
-
-</body>
-</html>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% else %}
+<div class="card flex flex-col items-center px-6 py-16 text-center">
+  <div class="grid h-12 w-12 place-items-center rounded-2xl bg-slate-100 text-slate-400">{{ icon('calendar', 'w-6 h-6') }}</div>
+  <p class="mt-4 font-semibold">No {{ status|lower ~ ' ' if status }}bookings</p>
+  <p class="mt-1 text-sm text-slate-500">Bookings will appear here as customers reserve cars.</p>
+</div>
+{% endif %}
+{% endblock %}
