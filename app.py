@@ -3,8 +3,8 @@ from functools import wraps
 from flask import Flask, render_template, request, redirect, url_for, session, flash
 from werkzeug.utils import secure_filename
 from datetime import datetime
-from otp import genotp
-from stoken import entoken,dntoken
+import time
+from otp import genotp, hash_otp, check_otp, OTP_TTL_SECONDS, OTP_MAX_ATTEMPTS
 from cmail import send_mail
 import config
 from security import hash_password, verify_password, is_hashed, password_problem
@@ -67,50 +67,108 @@ def index():
     if 'user_id' in session:
         return redirect(url_for('dashboard'))
     return render_template('index.html')
-@app.route('/register',methods=['GET','POST'])
+
+
+def send_otp_email(email, name, otp):
+    body = (f"Hi {name},\n\nYour Car-Rental verification code is: {otp}\n\n"
+            f"It expires in {OTP_TTL_SECONDS // 60} minutes. "
+            "If you didn't request this, you can ignore this email.")
+    return send_mail(to=email, subject='Your Car-Rental verification code', body=body)
+
+
+def start_pending_registration(name, email, password_hash):
+    otp = genotp()
+    if not send_otp_email(email, name, otp):
+        return False
+    session['pending_reg'] = {
+        'name': name,
+        'email': email,
+        'password': password_hash,
+        'otp_hash': hash_otp(otp, email),
+        'expires': time.time() + OTP_TTL_SECONDS,
+        'attempts': 0,
+    }
+    return True
+
+
+@app.route('/register', methods=['GET', 'POST'])
 def register():
-    if request.method=='POST':
-        name = request.form['fullname']
-        email = request.form['email']
-        password = request.form['password']
+    if request.method == 'POST':
+        name = request.form.get('fullname', '').strip()
+        email = request.form.get('email', '').strip().lower()
+        password = request.form.get('password', '')
+        form = {'fullname': name, 'email': email}
+        if len(name) < 3:
+            flash("Please enter your full name (at least 3 characters)", "error")
+            return render_template('register.html', form=form)
+        if '@' not in email or len(email) > 50:
+            flash("Please enter a valid email address", "error")
+            return render_template('register.html', form=form)
         problem = password_problem(password)
         if problem:
-            flash(problem)
-            return render_template('register.html')
-        cursor = get_db().cursor(buffered=True)
-        cursor.execute('select count(email) from users where email=%s',[email])
-        email_count=cursor.fetchone()
-        if email_count[0] == 0:
-            gotp=genotp()
-            userdata={'useremail':email,'username':name,'password':hash_password(password),'gotp':gotp}
-            subject='OTP for Car-Rental Application'
-            body=f'Use the given otp {gotp}'
-            send_mail(to=email,body=body,subject=subject)
-            flash(f'OTP has been sent to given {email}')
-            return redirect(url_for('otpverify',endata=entoken(data=userdata)))
-        elif email_count[0]==1:
-            flash(f'{email} already existed pls login')
+            flash(problem, "error")
+            return render_template('register.html', form=form)
+        cur = get_cursor()
+        cur.execute('SELECT 1 FROM users WHERE email=%s', (email,))
+        if cur.fetchone():
+            flash(f'{email} is already registered. Please log in.', "info")
             return redirect(url_for('login'))
-        else:
-            flash('something went wrong')
-    return render_template('register.html')
-@app.route('/otpverify/<endata>',methods=['GET','POST'])
-def otpverify(endata):
-    if request.method=='POST':
+        if not start_pending_registration(name, email, hash_password(password)):
+            flash("We couldn't send the verification email. Please try again.", "error")
+            return render_template('register.html', form=form)
+        flash(f'A 6-digit code has been sent to {email}', "success")
+        return redirect(url_for('verify_otp'))
+    return render_template('register.html', form={})
 
-        user_otp=request.form['otp']
-        dndata=dntoken(data=endata)
-        if dndata['gotp']==user_otp:
-            cursor=get_db().cursor()
-            cursor.execute('insert into users(name,email,password) values(%s,%s,%s)',[dndata['username'],dndata['useremail'],dndata['password']])
-            get_db().commit()
-            cursor.close()
-            flash(f'details registered successfully')
+
+@app.route('/verify-otp', methods=['GET', 'POST'])
+def verify_otp():
+    pending = session.get('pending_reg')
+    if not pending:
+        flash("Your registration session has expired. Please register again.", "error")
+        return redirect(url_for('register'))
+    if request.method == 'POST':
+        if time.time() > pending['expires']:
+            session.pop('pending_reg', None)
+            flash("That code has expired. Please register again.", "error")
+            return redirect(url_for('register'))
+        if pending['attempts'] >= OTP_MAX_ATTEMPTS:
+            session.pop('pending_reg', None)
+            flash("Too many incorrect attempts. Please register again.", "error")
+            return redirect(url_for('register'))
+        if not check_otp(request.form.get('otp', ''), pending['email'], pending['otp_hash']):
+            pending['attempts'] += 1
+            session['pending_reg'] = pending
+            left = OTP_MAX_ATTEMPTS - pending['attempts']
+            flash(f"Incorrect code. {left} attempt(s) left.", "error")
+            return render_template('otp.html', email=pending['email'])
+        cur = get_cursor()
+        cur.execute('SELECT 1 FROM users WHERE email=%s', (pending['email'],))
+        if cur.fetchone():
+            session.pop('pending_reg', None)
+            flash("This email is already registered. Please log in.", "info")
             return redirect(url_for('login'))
-        else:
-            flash('otp was incorrect')
+        cur.execute('INSERT INTO users(name, email, password) VALUES (%s, %s, %s)',
+                    (pending['name'], pending['email'], pending['password']))
+        get_db().commit()
+        session.pop('pending_reg', None)
+        flash('Account created! You can now log in.', "success")
+        return redirect(url_for('login'))
+    return render_template('otp.html', email=pending['email'])
 
-    return render_template('otp.html')
+
+@app.route('/resend-otp', methods=['POST'])
+def resend_otp():
+    pending = session.get('pending_reg')
+    if not pending:
+        return redirect(url_for('register'))
+    if start_pending_registration(pending['name'], pending['email'], pending['password']):
+        flash(f"A new code has been sent to {pending['email']}", "success")
+    else:
+        flash("We couldn't send the email. Please try again shortly.", "error")
+    return redirect(url_for('verify_otp'))
+
+
 @app.route('/login', methods=['GET', 'POST'])
 def login():
     if request.method == 'POST':
