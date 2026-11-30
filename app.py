@@ -8,7 +8,7 @@ from otp import genotp, hash_otp, check_otp, OTP_TTL_SECONDS, OTP_MAX_ATTEMPTS
 from cmail import send_mail
 import config
 from bookings import validate_range, free_units, lock_car, ADMIN_TRANSITIONS
-from security import hash_password, verify_password, is_hashed, password_problem
+from security import hash_password, verify_password, is_hashed, password_problem, LoginThrottle
 from db import get_db, get_cursor, init_app as init_db
 import csrf
 app = Flask(__name__)
@@ -18,6 +18,7 @@ app.config['UPLOAD_FOLDER'] = UPLOAD_FOLDER
 app.config['MAX_CONTENT_LENGTH'] = 5 * 1024 * 1024  # 5 MB uploads
 app.secret_key = config.SECRET_KEY
 init_db(app)
+login_throttle = LoginThrottle(max_failures=5, window=300)
 csrf.init_app(app)
 app.config.update(
     SESSION_COOKIE_HTTPONLY=True,
@@ -213,6 +214,12 @@ def login():
         if not email or not password:
             flash("Email and password required")
             return render_template('login.html')
+        email = email.strip().lower()
+        throttle_key = (email, request.remote_addr)
+        wait = login_throttle.retry_after(throttle_key)
+        if wait:
+            flash(f"Too many failed attempts. Try again in {(wait + 59) // 60} minute(s).", "error")
+            return render_template('login.html', email=email), 429
         cur = get_cursor()
         cur.execute(
             "SELECT id, name, password, role, is_blocked FROM users WHERE email=%s",
@@ -220,6 +227,7 @@ def login():
         )
         user = cur.fetchone()
         if not user or not verify_password(password, user['password']):
+            login_throttle.fail(throttle_key)
             flash("Invalid email or password", "error")
             return render_template('login.html', email=email)
         if user['is_blocked']:
@@ -230,6 +238,7 @@ def login():
             cur.execute("UPDATE users SET password=%s WHERE id=%s",
                         (hash_password(password), user['id']))
             get_db().commit()
+        login_throttle.reset(throttle_key)
         session.clear()
         session['user_id'] = user['id']
         session['role'] = user['role']

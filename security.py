@@ -32,3 +32,41 @@ def password_problem(password):
     if not password or len(password) < MIN_PASSWORD_LENGTH:
         return f"Password must be at least {MIN_PASSWORD_LENGTH} characters"
     return None
+
+
+class LoginThrottle:
+    """In-memory limiter for failed logins, keyed by (email, ip).
+
+    After `max_failures` failures within `window` seconds the key is locked for the
+    rest of the window. Per-process only, which is fine for a single-server app.
+    """
+
+    def __init__(self, max_failures=5, window=300, clock=None):
+        import time
+        self.max_failures = max_failures
+        self.window = window
+        self.clock = clock or time.monotonic
+        self._failures = {}
+
+    def _recent(self, key):
+        now = self.clock()
+        hits = [t for t in self._failures.get(key, []) if now - t < self.window]
+        if hits:
+            self._failures[key] = hits
+        else:
+            self._failures.pop(key, None)
+        return hits
+
+    def retry_after(self, key):
+        """Seconds until `key` may try again, or 0 if not locked."""
+        hits = self._recent(key)
+        if len(hits) < self.max_failures:
+            return 0
+        return max(1, int(self.window - (self.clock() - hits[0])))
+
+    def fail(self, key):
+        self._recent(key)
+        self._failures.setdefault(key, []).append(self.clock())
+
+    def reset(self, key):
+        self._failures.pop(key, None)
